@@ -5,7 +5,7 @@ This roadmap is the working sequence for finishing the product UI and implementa
 ## Product-wide rules
 
 - Supabase Auth owns identity, email verification, password reset, and signed JWT session lifecycle. Registration is invite-only; founder/admin/authorized HR assigns the role and department before the member enters the workspace.
-- Each mutation form belongs to its domain and uses that domain’s fields, validation, permissions, and confirmation state. Do not reuse a generic “edit everything” modal across records.
+- Each mutation form belongs to its domain and uses that domain’s fields, validation, permissions, and confirmation state. The shared dialog is only an accessible shell (title, description, close behavior); its body stays specific to the segment and record. Do not reuse a generic “edit everything” modal across records.
 - Keep create, edit, approve, issue, publish, record-paid, and delete actions separate where business meaning or audit requirements differ.
 - Enforce access in server actions and PostgreSQL RLS. UI visibility alone is never an authorization boundary.
 - Verify keyboard access, responsive layout, pending/error/success states, duplicate submission, tenant scoping, and role behavior for each segment.

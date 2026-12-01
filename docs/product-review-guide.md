@@ -6,6 +6,8 @@ Open [`central-ui-ux-concept.html`](../outputs/central-ui-ux-concept.html) in a 
 
 The screens are **visual examples with illustrative data**. They help review information hierarchy, navigation, and workflow language. They are not connected to Supabase and are not screenshots of the current protected app routes.
 
+Workspace add/edit dialogs share only the common dialog frame. Their form bodies are tailored to the segment (for example contact, task, content, invoice, quote, expense, or HR document); the shared frame now links each dialog's accessible name and description for assistive technology.
+
 ## What is implemented in the application code
 
 | Module | Current route | Implemented behavior | Not complete / needs setup |
