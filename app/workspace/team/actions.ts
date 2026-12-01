@@ -170,12 +170,11 @@ export async function saveEmployeeKpiGoal(formData: FormData) {
   const unitInput = String(formData.get("unit") ?? "count");
   const unit = metricKey === "custom" ? unitInput : metricKey === "tasks_on_time" ? "percent" : "count";
   const targetValue = Number(formData.get("target"));
-  const actualValue = Number(formData.get("actual_value") ?? 0);
   const periodStart = String(formData.get("period_start") ?? "");
   const periodEnd = String(formData.get("period_end") ?? "");
   const target = `/workspace/team/${encodeURIComponent(memberId)}?organization=${encodeURIComponent(organizationId)}`;
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-  if (!organizationId || !memberId || !["tasks_completed", "tasks_on_time", "leads_won", "custom"].includes(metricKey) || title.length < 2 || title.length > 120 || !Number.isFinite(targetValue) || targetValue <= 0 || !Number.isFinite(actualValue) || actualValue < 0 || (metricKey === "tasks_on_time" && targetValue > 100) || (metricKey === "custom" && (!['count', 'percent', 'currency'].includes(unit) || (unit === "percent" && (targetValue > 100 || actualValue > 100)))) || !validDate(periodStart) || !validDate(periodEnd) || periodEnd < periodStart) redirect(`${target}&error=kpi-invalid`);
+  if (!organizationId || !memberId || !["tasks_completed", "tasks_on_time", "leads_won", "custom"].includes(metricKey) || title.length < 2 || title.length > 120 || !Number.isFinite(targetValue) || targetValue <= 0 || (metricKey === "tasks_on_time" && targetValue > 100) || (metricKey === "custom" && (!['count', 'percent', 'currency'].includes(unit) || (unit === "percent" && targetValue > 100))) || !validDate(periodStart) || !validDate(periodEnd) || periodEnd < periodStart) redirect(`${target}&error=kpi-invalid`);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -193,7 +192,7 @@ export async function saveEmployeeKpiGoal(formData: FormData) {
   const goal = {
     organization_id: organizationId, member_id: memberId,
     metric_key: metricKey as "tasks_completed" | "tasks_on_time" | "leads_won" | "custom",
-    title, target: targetValue, actual_value: metricKey === "custom" ? actualValue : 0,
+    title, target: targetValue,
     unit: unit as "count" | "percent" | "currency",
     department_snapshot: departmentSnapshot,
     period_start: periodStart, period_end: periodEnd,
@@ -205,4 +204,34 @@ export async function saveEmployeeKpiGoal(formData: FormData) {
   if (error) redirect(`${target}&error=kpi-save`);
   revalidatePath("/workspace/team"); revalidatePath(`/workspace/team/${memberId}`);
   redirect(`${target}&kpi_saved=1`);
+}
+
+export async function recordEmployeeKpiProgress(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const memberId = String(formData.get("member_id") ?? "");
+  const goalId = String(formData.get("goal_id") ?? "");
+  const actualValue = Number(formData.get("actual_value"));
+  const evidence = String(formData.get("evidence") ?? "").trim();
+  const target = `/workspace/team/${encodeURIComponent(memberId)}?organization=${encodeURIComponent(organizationId)}`;
+  if (!organizationId || !memberId || !/^[0-9a-f-]{36}$/i.test(goalId) || !Number.isFinite(actualValue) || actualValue < 0 || actualValue > 1000000000 || evidence.length < 8 || evidence.length > 1000) {
+    redirect(`${target}&error=kpi-update-invalid`);
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: allowed } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" });
+  if (!allowed) redirect(`${target}&error=kpi-forbidden`);
+  const { data: goal } = await supabase.from("employee_kpi_goals").select("id,unit").eq("organization_id", organizationId).eq("id", goalId).eq("member_id", memberId).eq("metric_key", "custom").maybeSingle();
+  if (!goal || (goal.unit === "percent" && actualValue > 100)) redirect(`${target}&error=kpi-update-invalid`);
+  const { error } = await supabase.rpc("record_employee_kpi_progress", {
+    target_org: organizationId,
+    target_goal: goalId,
+    new_value: actualValue,
+    progress_evidence: evidence,
+  });
+  if (error) redirect(`${target}&error=kpi-update-save`);
+  revalidatePath("/workspace/team");
+  revalidatePath(`/workspace/team/${memberId}`);
+  redirect(`${target}&kpi_updated=1`);
 }

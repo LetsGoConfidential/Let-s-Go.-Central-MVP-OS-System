@@ -1,6 +1,6 @@
 begin;
 
-select plan(306);
+select plan(313);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1086,16 +1086,46 @@ select results_eq(
   'Organization owner can assign a department to an employee'
 );
 
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+
 select results_eq(
-  $$insert into public.employee_kpi_goals (organization_id, member_id, metric_key, title, target, actual_value, unit, department_snapshot, period_start, period_end) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'custom', 'Qualified follow-ups completed', 40, 12, 'count', 'Sales', '2026-12-01', '2026-12-31') returning department_snapshot::text, actual_value::numeric$$,
-  $$values ('Sales'::text, 12::numeric)$$,
+  $$insert into public.employee_kpi_goals (organization_id, member_id, metric_key, title, target, unit, department_snapshot, period_start, period_end) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'custom', 'Qualified follow-ups completed', 40, 'count', 'Sales', '2026-12-01', '2026-12-31') returning department_snapshot::text, actual_value::numeric$$,
+  $$values ('Sales'::text, 0::numeric)$$,
   'Organization owner can create a department-scoped KPI with manager-recorded progress'
 );
 
+do $$ begin
+  perform public.record_employee_kpi_progress(
+    '20000000-0000-4000-8000-000000000001',
+    (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed'),
+    12, 'Initial baseline from the sales report'
+  );
+end $$;
+
 select results_eq(
-  $$update public.employee_kpi_goals set actual_value = 15 where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed' returning actual_value::numeric$$,
+  $$select public.record_employee_kpi_progress('20000000-0000-4000-8000-000000000001', (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed'), 15, 'Updated follow-up count verified in CRM')$$,
   $$values (15::numeric)$$,
-  'Organization owner can update manager-recorded KPI progress'
+  'Organization owner can append an evidence-backed KPI progress update'
+);
+
+select throws_ok(
+  $$update public.employee_kpi_goals set actual_value = 20 where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed'$$,
+  '42501', null,
+  'Manager cannot bypass KPI evidence by directly changing the actual value'
+);
+
+select throws_ok(
+  $$insert into public.employee_kpi_goals (organization_id, member_id, metric_key, title, target, actual_value, unit, department_snapshot, period_start, period_end) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'custom', 'Unverified result injection', 10, 9, 'count', 'Sales', '2026-12-01', '2026-12-31')$$,
+  '42501', null,
+  'Manager cannot insert a KPI goal with an unverified actual value'
+);
+
+insert into public.employee_kpi_goals (organization_id, member_id, metric_key, title, target, unit, department_snapshot, period_start, period_end)
+values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'custom', 'Owner-only KPI evidence', 5, 'count', '', '2026-12-01', '2026-12-31');
+select public.record_employee_kpi_progress(
+  '20000000-0000-4000-8000-000000000001',
+  (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000001' and title = 'Owner-only KPI evidence'),
+  1, 'Private owner evidence for RLS check'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
@@ -1107,9 +1137,39 @@ select results_eq(
 );
 
 select results_eq(
-  $$update public.employee_kpi_goals set actual_value = 100 where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed' returning actual_value::numeric$$,
-  $$select null::numeric where false$$,
+  $$select actual_value::numeric, evidence::text from public.employee_kpi_updates where goal_id = (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and title = 'Qualified follow-ups completed') and evidence = 'Updated follow-up count verified in CRM'$$,
+  $$values (15::numeric, 'Updated follow-up count verified in CRM'::text)$$,
+  'Employee can read the evidence history for their own KPI'
+);
+
+select results_eq(
+  $$select evidence::text from public.employee_kpi_updates where goal_id = (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000001' and title = 'Owner-only KPI evidence')$$,
+  $$select null::text where false$$,
+  'Employee cannot read another member’s KPI evidence'
+);
+
+select throws_ok(
+  $$update public.employee_kpi_goals set actual_value = 100 where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed'$$,
+  '42501', null,
   'Employee cannot change manager-recorded KPI progress'
+);
+
+select throws_ok(
+  $$update public.employee_kpi_updates set evidence = 'Changed after submission' where evidence = 'Updated follow-up count verified in CRM'$$,
+  '42501', null,
+  'Employee cannot edit append-only KPI evidence history'
+);
+
+select throws_ok(
+  $$insert into public.employee_kpi_updates (organization_id, goal_id, previous_value, actual_value, evidence, actor_id) values ('20000000-0000-4000-8000-000000000001', (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and title = 'Qualified follow-ups completed'), 15, 20, 'Direct evidence insertion attempt', '10000000-0000-4000-8000-000000000002')$$,
+  '42501', null,
+  'Employee cannot insert progress history outside the manager RPC'
+);
+
+select throws_ok(
+  $$select public.record_employee_kpi_progress('20000000-0000-4000-8000-000000000001', (select id from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and title = 'Qualified follow-ups completed'), 16, 'Employee attempted unauthorized change')$$,
+  '42501', 'Performance permission required',
+  'Employee cannot submit a manager-only KPI progress update'
 );
 
 select is(
