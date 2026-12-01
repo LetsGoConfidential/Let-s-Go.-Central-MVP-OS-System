@@ -21,10 +21,12 @@ export async function createContentItem(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const title = String(formData.get("title") ?? "").trim();
   const channel = String(formData.get("channel") ?? "").trim();
+  const caption = String(formData.get("caption") ?? "").trim();
   const format = String(formData.get("format") ?? "post");
-  const clientId = String(formData.get("client_id") ?? "").trim();
+  let clientId = String(formData.get("client_id") ?? "").trim();
+  const projectId = String(formData.get("project_id") ?? "").trim();
   const scheduledDate = String(formData.get("scheduled_date") ?? "").trim();
-  if (!organizationId || title.length < 2 || title.length > 200 || channel.length > 80 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
+  if (!organizationId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   const { supabase, user } = await writer(organizationId);
   let scheduleIso: string | null = null;
   if (scheduledDate) {
@@ -35,7 +37,12 @@ export async function createContentItem(formData: FormData) {
     const { data: client } = await supabase.from("clients").select("id").eq("organization_id", organizationId).eq("id", clientId).maybeSingle();
     if (!client) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   }
-  const { error } = await supabase.from("content_items").insert({ organization_id: organizationId, title, channel: channel || null, format, client_id: clientId || null, scheduled_at: scheduleIso, status: scheduleIso ? "scheduled" : "draft", owner_id: user.id });
+  if (projectId) {
+    const { data: project } = await supabase.from("projects").select("id,client_id").eq("organization_id", organizationId).eq("id", projectId).maybeSingle();
+    if (!project || (clientId && project.client_id && project.client_id !== clientId)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
+    if (!clientId) clientId = project.client_id ?? "";
+  }
+  const { error } = await supabase.from("content_items").insert({ organization_id: organizationId, title, channel: channel || null, format, caption: caption || null, client_id: clientId || null, project_id: projectId || null, scheduled_at: scheduleIso, status: "draft", owner_id: user.id });
   if (error) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/content");
   redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&created=1`);
@@ -48,13 +55,21 @@ export async function updateContentStatus(formData: FormData) {
   const scheduledDate = String(formData.get("scheduled_date") ?? "").trim();
   if (!organizationId || !itemId || !isOneOf(contentStatuses, status)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   const { supabase } = await writer(organizationId);
+  const { data: current } = await supabase.from("content_items").select("status,scheduled_at").eq("organization_id", organizationId).eq("id", itemId).maybeSingle();
+  const allowedTransitions: Record<string, string[]> = {
+    draft: ["review"],
+    approved: ["scheduled"],
+    scheduled: ["approved", "published"],
+  };
+  if (!current || !allowedTransitions[current.status]?.includes(status)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=transition`);
   let scheduleIso: string | null = null;
   if (scheduledDate) {
     const { data: org } = await supabase.from("organizations").select("timezone").eq("id", organizationId).single();
     try { scheduleIso = dateAtNineInZoneToIso(scheduledDate, org?.timezone ?? "Asia/Kolkata"); } catch { redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`); }
   }
-  if (status === "scheduled" && !scheduleIso) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
-  const update = { status, published_at: status === "published" ? new Date().toISOString() : null, ...(scheduledDate ? { scheduled_at: scheduleIso } : {}) };
+  const nextSchedule = scheduledDate ? scheduleIso : current.scheduled_at;
+  if (status === "scheduled" && !nextSchedule) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
+  const update = { status, published_at: status === "published" ? new Date().toISOString() : null, scheduled_at: nextSchedule };
   const { error } = await supabase.from("content_items").update(update).eq("organization_id", organizationId).eq("id", itemId);
   if (error) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/content");
@@ -70,11 +85,12 @@ export async function updateContentItem(formData: FormData) {
   const caption = String(formData.get("caption") ?? "").trim();
   let clientId = String(formData.get("client_id") ?? "").trim();
   const projectId = String(formData.get("project_id") ?? "").trim();
-  const status = String(formData.get("status") ?? "");
   const scheduledDate = String(formData.get("scheduled_date") ?? "").trim();
   const target = `/workspace/content/${encodeURIComponent(itemId)}?organization=${encodeURIComponent(organizationId)}`;
-  if (!organizationId || !itemId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format) || !isOneOf(contentStatuses, status)) redirect(`${target}&error=invalid`);
+  if (!organizationId || !itemId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`${target}&error=invalid`);
   const { supabase } = await writer(organizationId);
+  const { data: current } = await supabase.from("content_items").select("status").eq("organization_id", organizationId).eq("id", itemId).maybeSingle();
+  if (!current) redirect(`${target}&error=invalid`);
   if (clientId) {
     const { data: client } = await supabase.from("clients").select("id").eq("organization_id", organizationId).eq("id", clientId).maybeSingle();
     if (!client) redirect(`${target}&error=invalid`);
@@ -89,12 +105,11 @@ export async function updateContentItem(formData: FormData) {
     const { data: org } = await supabase.from("organizations").select("timezone").eq("id", organizationId).single();
     try { scheduleIso = dateAtNineInZoneToIso(scheduledDate, org?.timezone ?? "Asia/Kolkata"); } catch { redirect(`${target}&error=invalid`); }
   }
-  if (status === "scheduled" && !scheduleIso) redirect(`${target}&error=invalid`);
+  if (current.status === "scheduled" && !scheduleIso) redirect(`${target}&error=invalid`);
   const update = {
     title, format, channel: channel || null, caption: caption || null,
-    client_id: clientId || null, project_id: projectId || null, status,
-    published_at: status === "published" ? new Date().toISOString() : null,
-    ...(scheduledDate ? { scheduled_at: scheduleIso } : {}),
+    client_id: clientId || null, project_id: projectId || null,
+    scheduled_at: scheduleIso,
   };
   const { error } = await supabase.from("content_items").update(update).eq("organization_id", organizationId).eq("id", itemId);
   if (error) redirect(`${target}&error=save`);
