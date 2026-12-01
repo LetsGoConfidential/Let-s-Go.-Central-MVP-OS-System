@@ -1,6 +1,6 @@
 begin;
 
-select plan(274);
+select plan(279);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1483,13 +1483,41 @@ select ok(public.create_invoice_from_template(
   'Retainer service', 1, 250,
   (select id from public.finance_document_templates where organization_id = '20000000-0000-4000-8000-000000000001' and document_type = 'invoice' and is_default)
 ) is not null, 'Invoice draft can be created from the selected tenant template');
+select ok(public.update_invoice_draft(
+  '20000000-0000-4000-8000-000000000001', (select id from public.invoices where invoice_number = 'RLS-TEMPLATE-INVOICE-001'),
+  '40000000-0000-4000-8000-000000000001', 'RLS-TEMPLATE-INVOICE-EDIT-001', 'INR', 15, current_date, current_date + 14,
+  '[{"group_name":"Strategy","description":"Edited consultation","quantity":2,"unit":"hours","unit_price":125},{"group_name":"Production","description":"Design assets","quantity":3,"unit":"assets","unit_price":50}]'::jsonb,
+  'PO-EDIT-001', '[{"label":"Campaign","value":"Winter launch"}]'::jsonb, 'Updated notes', 'Payment due in 14 days', 'Authorized signatory'
+), 'Finance owner can edit a draft invoice and its line items');
 select results_eq(
-  $$select document_template_version, document_template_snapshot ->> 'name' from public.invoices where invoice_number = 'RLS-TEMPLATE-INVOICE-001'$$,
+  $$select i.invoice_number, i.subtotal::numeric, i.tax::numeric, i.total::numeric, i.purchase_order_number, i.document_notes, count(ii.id)::bigint from public.invoices i join public.invoice_items ii on ii.organization_id = i.organization_id and ii.invoice_id = i.id where i.invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001' group by i.id$$,
+  $$values ('RLS-TEMPLATE-INVOICE-EDIT-001'::text, 400::numeric, 15::numeric, 415::numeric, 'PO-EDIT-001'::text, 'Updated notes'::text, 2::bigint)$$,
+  'Draft invoice edit recalculates totals and saves invoice-specific details'
+);
+select ok(public.update_invoice_draft(
+  '20000000-0000-4000-8000-000000000001', (select id from public.invoices where invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001'),
+  '40000000-0000-4000-8000-000000000001', 'RLS-TEMPLATE-INVOICE-EDIT-001', 'INR', 15, current_date, current_date + 14,
+  '[{"group_name":"Strategy","description":"Final one-line scope","quantity":1,"unit":"package","unit_price":50}]'::jsonb,
+  'PO-EDIT-001', '[{"label":"Campaign","value":"Winter launch"}]'::jsonb, 'Updated notes', 'Payment due in 14 days', 'Authorized signatory'
+), 'Finance owner can replace draft lines with a shorter line-item set');
+select results_eq(
+  $$select i.subtotal::numeric, i.total::numeric, count(ii.id)::bigint, min(ii.description)::text from public.invoices i join public.invoice_items ii on ii.organization_id = i.organization_id and ii.invoice_id = i.id where i.invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001' group by i.id$$,
+  $$values (50::numeric, 65::numeric, 1::bigint, 'Final one-line scope'::text)$$,
+  'Replacing draft invoice lines removes stale extra rows and recalculates the total'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select throws_ok(
+  $$select public.update_invoice_draft('20000000-0000-4000-8000-000000000001', (select id from public.invoices where invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001'), '40000000-0000-4000-8000-000000000001', 'RLS-TEMPLATE-INVOICE-EDIT-001', 'INR', 15, current_date, current_date + 14, '[{"description":"Unauthorized","quantity":1,"unit_price":1}]'::jsonb, '', '[]'::jsonb, '', '', '')$$,
+  '42501', 'Finance permission required', 'Employee cannot edit a draft invoice without finance permission'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select results_eq(
+  $$select document_template_version, document_template_snapshot ->> 'name' from public.invoices where invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001'$$,
   $$values (1, 'Service Retainer'::text)$$,
   'Invoice captures a versioned immutable template snapshot'
 );
 select throws_ok(
-  $$update public.invoices set document_template_version = 99 where invoice_number = 'RLS-TEMPLATE-INVOICE-001'$$,
+  $$update public.invoices set document_template_version = 99 where invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001'$$,
   '42501', null, 'Authenticated users cannot rewrite saved invoice template snapshots'
 );
 select ok(public.create_finance_template_version(
@@ -1498,7 +1526,7 @@ select ok(public.create_finance_template_version(
   'Service Retainer · Brand v2', '#7258D8', 'editorial', true, true, true, true, true
 ) is not null, 'Finance owner can create a new invoice template version');
 select results_eq(
-  $$select t.version, t.is_default, i.document_template_version from public.finance_document_templates t cross join public.invoices i where t.organization_id = '20000000-0000-4000-8000-000000000001' and t.document_type = 'invoice' and t.is_default and i.invoice_number = 'RLS-TEMPLATE-INVOICE-001'$$,
+  $$select t.version, t.is_default, i.document_template_version from public.finance_document_templates t cross join public.invoices i where t.organization_id = '20000000-0000-4000-8000-000000000001' and t.document_type = 'invoice' and t.is_default and i.invoice_number = 'RLS-TEMPLATE-INVOICE-EDIT-001'$$,
   $$values (2, true, 1)$$,
   'Publishing a new default does not change existing invoice snapshots'
 );

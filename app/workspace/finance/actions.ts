@@ -117,6 +117,51 @@ export async function createInvoice(formData: FormData) {
   redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&created=invoice`);
 }
 
+export async function updateInvoiceDraft(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const invoiceId = String(formData.get("invoice_id") ?? "");
+  const clientId = String(formData.get("client_id") ?? "");
+  const invoiceNumber = String(formData.get("invoice_number") ?? "").trim();
+  const purchaseOrderNumber = String(formData.get("purchase_order_number") ?? "").trim();
+  const documentNotes = String(formData.get("document_notes") ?? "").trim();
+  const documentTerms = String(formData.get("document_terms") ?? "").trim();
+  const signatureLabel = String(formData.get("signature_label") ?? "").trim();
+  const customFields = readDocumentCustomFields(formData, organizationId);
+  const currency = String(formData.get("currency") ?? "INR").toUpperCase();
+  const tax = Number(formData.get("tax") ?? 0);
+  const issueDate = String(formData.get("issue_date") ?? "");
+  const dueDate = String(formData.get("due_date") ?? "");
+  const lines = readDocumentLines(formData, organizationId, tax);
+  const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  if (!organizationId || !validUuid.test(invoiceId) || !validUuid.test(clientId) || invoiceNumber.length < 2 || invoiceNumber.length > 40
+    || purchaseOrderNumber.length > 60 || documentNotes.length > 2000 || documentTerms.length > 5000 || signatureLabel.length > 80
+    || !/^[A-Z]{3}$/.test(currency) || !Number.isFinite(tax) || !validDate(issueDate) || !validDate(dueDate) || dueDate < issueDate) fail(organizationId);
+
+  const supabase = await authorizedFinanceClient(organizationId);
+  const { error } = await supabase.rpc("update_invoice_draft", {
+    target_org: organizationId,
+    target_invoice: invoiceId,
+    target_client: clientId,
+    new_invoice_number: invoiceNumber,
+    invoice_currency: currency,
+    invoice_tax: tax,
+    new_issue_date: issueDate,
+    new_due_date: dueDate,
+    target_items: lines as unknown as Json,
+    document_purchase_order: purchaseOrderNumber,
+    document_custom_fields: customFields as unknown as Json,
+    notes_input: documentNotes,
+    terms_input: documentTerms,
+    signature_label_input: signatureLabel,
+  });
+  if (error) fail(organizationId, "save");
+  revalidatePath("/workspace");
+  revalidatePath("/workspace/finance");
+  revalidatePath(`/workspace/finance/invoices/${invoiceId}`);
+  redirect(`/workspace/finance/invoices/${invoiceId}?organization=${encodeURIComponent(organizationId)}&updated=invoice`);
+}
+
 export async function createQuotation(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const clientId = String(formData.get("client_id") ?? "");

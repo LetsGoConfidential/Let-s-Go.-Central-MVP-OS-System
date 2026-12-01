@@ -4,8 +4,8 @@ import { useState } from "react";
 
 type CustomField = { label: string; value: string };
 
-export default function DocumentCustomFields() {
-  const [fields, setFields] = useState<CustomField[]>([]);
+export default function DocumentCustomFields({ initialFields }: { initialFields?: CustomField[] }) {
+  const [fields, setFields] = useState<CustomField[]>(() => initialFields ?? []);
   const update = (index: number, key: keyof CustomField, value: string) => {
     setFields((current) => current.map((field, fieldIndex) => fieldIndex === index ? { ...field, [key]: value } : field));
   };

@@ -18,8 +18,10 @@ const emptyLine = (group_name = ""): LineItem => ({
   unit_price: "",
 });
 
-export default function DocumentLineItems() {
-  const [items, setItems] = useState<LineItem[]>([emptyLine()]);
+export default function DocumentLineItems({ initialItems }: { initialItems?: Array<{ group_name: string; description: string; quantity: number; unit: string; unit_price: number }> }) {
+  const [items, setItems] = useState<LineItem[]>(() => initialItems?.length
+    ? initialItems.map((item) => ({ group_name: item.group_name, description: item.description, quantity: String(item.quantity), unit: item.unit, unit_price: String(item.unit_price) }))
+    : [emptyLine()]);
   const update = (index: number, key: keyof LineItem, value: string) => {
     setItems((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
   };

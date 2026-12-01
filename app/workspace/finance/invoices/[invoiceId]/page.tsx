@@ -1,5 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { Modal } from "@/app/ui/Modal";
+import DocumentCustomFields from "../../DocumentCustomFields";
+import DocumentLineItems from "../../DocumentLineItems";
+import { updateInvoiceDraft } from "../../actions";
 import { PrintButton } from "./print-button";
 import styles from "./invoice.module.css";
 
@@ -21,7 +25,9 @@ type Invoice = {
   document_notes: string;
   document_terms: string;
   signature_label: string;
+  custom_fields: unknown;
 };
+type ClientOption = { id: string; name: string; status: string };
 type LineItem = { id: string; group_name: string; description: string; quantity: number; unit: string; unit_price: number; line_total: number };
 
 function money(value: number, currency: string) {
@@ -39,7 +45,7 @@ export default async function InvoicePreviewPage({
   searchParams,
 }: {
   params: Promise<{ invoiceId: string }>;
-  searchParams: Promise<{ organization?: string }>;
+  searchParams: Promise<{ organization?: string; updated?: string }>;
 }) {
   const [{ invoiceId }, query] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
@@ -59,27 +65,53 @@ export default async function InvoicePreviewPage({
   if (!hasFinanceAccess) redirect(`/workspace/finance?organization=${encodeURIComponent(membership.organization_id)}&error=forbidden`);
 
   const { data: rawInvoice } = await supabase.from("invoices").select(
-    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label",
+    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label,custom_fields",
   ).eq("id", invoiceId).eq("organization_id", membership.organization_id).maybeSingle();
   if (!rawInvoice) notFound();
   const invoice = rawInvoice as Invoice;
 
-  const [{ data: organization }, { data: client }, { data: rawItems }] = await Promise.all([
+  const [{ data: organization }, { data: client }, { data: rawItems }, { data: clientOptions }] = await Promise.all([
     supabase.from("organizations").select("name,legal_name").eq("id", invoice.organization_id).maybeSingle(),
     supabase.from("clients").select("name").eq("organization_id", invoice.organization_id).eq("id", invoice.client_id).maybeSingle(),
     supabase.from("invoice_items").select("id,group_name,description,quantity,unit,unit_price,line_total")
       .eq("organization_id", invoice.organization_id).eq("invoice_id", invoice.id).order("created_at"),
+    supabase.from("clients").select("id,name,status").eq("organization_id", invoice.organization_id).order("name"),
   ]);
+  const editableClients = ((clientOptions ?? []) as ClientOption[]).filter((option) => option.status === "active" || option.id === invoice.client_id);
   const lineItems = (rawItems ?? []) as LineItem[];
+  const customFields = Array.isArray(invoice.custom_fields) ? invoice.custom_fields.flatMap((field) => {
+    if (typeof field !== "object" || field === null || !("label" in field) || !("value" in field)) return [];
+    return typeof field.label === "string" && typeof field.value === "string" ? [{ label: field.label, value: field.value }] : [];
+  }) : [];
   const balance = Math.max(0, Number(invoice.total) - Number(invoice.credit_total) - Number(invoice.amount_paid));
   const isDraft = invoice.status === "draft";
 
   return <main className={styles.page}>
     <nav className={styles.actions} aria-label="Invoice actions">
       <a href={`/workspace/finance?organization=${invoice.organization_id}`}>← Invoices & billing</a>
+      {isDraft && <Modal trigger="Edit draft" title="Edit invoice draft" description="Update this draft’s client, billing details, line items, and terms. Its saved invoice format stays attached." triggerClassName="primary-button">
+        <form action={updateInvoiceDraft} className="finance-form invoice-edit-form">
+          <input type="hidden" name="organization_id" value={invoice.organization_id}/>
+          <input type="hidden" name="invoice_id" value={invoice.id}/>
+          <label>Client<select name="client_id" required defaultValue={invoice.client_id}>{editableClients.map((clientOption) => <option key={clientOption.id} value={clientOption.id}>{clientOption.name}{clientOption.status !== "active" ? " (inactive)" : ""}</option>)}</select></label>
+          <label>Invoice number<input name="invoice_number" maxLength={40} required defaultValue={invoice.invoice_number}/></label>
+          <label>Currency<input name="currency" maxLength={3} minLength={3} defaultValue={invoice.currency.trim()} required/></label>
+          <label>PO / reference<input name="purchase_order_number" maxLength={60} defaultValue={invoice.purchase_order_number}/></label>
+          <DocumentLineItems initialItems={lineItems}/>
+          <DocumentCustomFields initialFields={customFields}/>
+          <label>Document notes<textarea name="document_notes" maxLength={2000} rows={3} defaultValue={invoice.document_notes}/></label>
+          <label>Terms & conditions<textarea name="document_terms" maxLength={5000} rows={5} defaultValue={invoice.document_terms}/></label>
+          <label>Signature label<input name="signature_label" maxLength={80} defaultValue={invoice.signature_label} placeholder="e.g. Authorised signatory"/></label>
+          <label>Tax amount<input name="tax" type="number" min="0" max="999999999999.99" step="0.01" defaultValue={invoice.tax} required/></label>
+          <label>Issue date<input name="issue_date" type="date" defaultValue={invoice.issue_date ?? ""} required/></label>
+          <label>Due date<input name="due_date" type="date" defaultValue={invoice.due_date ?? ""} required/></label>
+          <button className="primary-button" type="submit">Save invoice changes</button>
+        </form>
+      </Modal>}
       <PrintButton />
     </nav>
     <article className={styles.document}>
+      {query.updated === "invoice" && <div className={styles.draftNotice} role="status">Draft invoice changes saved.</div>}
       <header className={styles.header}>
         <div className={styles.brandBlock}>
           <div className={styles.brand}>LET’S GO.<span>CENTRAL OS</span></div>
