@@ -1,10 +1,12 @@
 import { notFound, redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { Modal } from "@/app/ui/Modal";
 import DocumentCustomFields from "../../DocumentCustomFields";
 import DocumentLineItems from "../../DocumentLineItems";
 import { updateInvoiceDraft } from "../../actions";
 import { PrintButton } from "./print-button";
+import { readFinanceTemplate } from "../../template-config";
 import styles from "./invoice.module.css";
 
 type Invoice = {
@@ -26,6 +28,7 @@ type Invoice = {
   document_terms: string;
   signature_label: string;
   custom_fields: unknown;
+  document_template_snapshot: unknown;
 };
 type ClientOption = { id: string; name: string; status: string };
 type LineItem = { id: string; group_name: string; description: string; quantity: number; unit: string; unit_price: number; line_total: number };
@@ -65,7 +68,7 @@ export default async function InvoicePreviewPage({
   if (!hasFinanceAccess) redirect(`/workspace/finance?organization=${encodeURIComponent(membership.organization_id)}&error=forbidden`);
 
   const { data: rawInvoice } = await supabase.from("invoices").select(
-    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label,custom_fields",
+    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot",
   ).eq("id", invoiceId).eq("organization_id", membership.organization_id).maybeSingle();
   if (!rawInvoice) notFound();
   const invoice = rawInvoice as Invoice;
@@ -85,6 +88,8 @@ export default async function InvoicePreviewPage({
   }) : [];
   const balance = Math.max(0, Number(invoice.total) - Number(invoice.credit_total) - Number(invoice.amount_paid));
   const isDraft = invoice.status === "draft";
+  const template = readFinanceTemplate(invoice.document_template_snapshot);
+  const templateClass = template.style === "editorial" ? styles.editorial : template.style === "formal" ? styles.formal : "";
 
   return <main className={styles.page}>
     <nav className={styles.actions} aria-label="Invoice actions">
@@ -110,7 +115,7 @@ export default async function InvoicePreviewPage({
       </Modal>}
       <PrintButton />
     </nav>
-    <article className={styles.document}>
+    <article className={`${styles.document} ${templateClass}`} style={{ "--template-accent": template.accent } as CSSProperties}>
       {query.updated === "invoice" && <div className={styles.draftNotice} role="status">Draft invoice changes saved.</div>}
       <header className={styles.header}>
         <div className={styles.brandBlock}>
@@ -122,6 +127,7 @@ export default async function InvoicePreviewPage({
           <span className={styles.eyebrow}>SALES DOCUMENT</span>
           <h1>Invoice</h1>
           <span className={`${styles.status} ${isDraft ? styles.draft : ""}`}>{invoice.status.replaceAll("_", " ")}</span>
+          {template.name && <small className={styles.templateLabel}>{template.name}{template.version ? ` · v${template.version}` : ""}</small>}
         </div>
       </header>
 
@@ -140,11 +146,13 @@ export default async function InvoicePreviewPage({
         <div><span>BILL TO</span><h2>{client?.name ?? "Client"}</h2><p>Client billing details can be completed in the client profile.</p></div>
       </section>
 
+      {customFields.length > 0 && <section className={styles.customFields} aria-label="Additional invoice details">{customFields.map((field, index) => <div key={`${field.label}-${index}`}><span>{field.label}</span><b>{field.value}</b></div>)}</section>}
+
       <section className={styles.items} aria-label="Invoice line items">
         <div className={styles.tableScroll}><table>
           <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
           <tbody>{lineItems.length ? lineItems.map((item) => <tr key={item.id}>
-            <td><b>{item.description}</b>{item.group_name && <small>{item.group_name}</small>}</td>
+            <td><b>{item.description}</b>{template.groupLineItems && item.group_name && <small>{item.group_name}</small>}</td>
             <td>{Number(item.quantity).toLocaleString("en-IN")} {item.unit}</td>
             <td>{money(Number(item.unit_price), invoice.currency)}</td>
             <td>{money(Number(item.line_total), invoice.currency)}</td>
@@ -152,9 +160,9 @@ export default async function InvoicePreviewPage({
         </table></div>
       </section>
 
-      {(invoice.document_notes || invoice.document_terms) && <section className={styles.notes}>
+      {(invoice.document_notes || (template.showTerms && invoice.document_terms)) && <section className={styles.notes}>
         {invoice.document_notes && <div><h2>Notes</h2><p>{invoice.document_notes}</p></div>}
-        {invoice.document_terms && <div><h2>Terms & conditions</h2><p>{invoice.document_terms}</p></div>}
+        {template.showTerms && invoice.document_terms && <div><h2>Terms & conditions</h2><p>{invoice.document_terms}</p></div>}
       </section>}
 
       <section className={styles.bottom}>
@@ -165,7 +173,7 @@ export default async function InvoicePreviewPage({
         </div>
         <dl className={styles.totals}>
           <div><dt>Subtotal</dt><dd>{money(Number(invoice.subtotal), invoice.currency)}</dd></div>
-          <div><dt>Tax <small>(manual amount)</small></dt><dd>{money(Number(invoice.tax), invoice.currency)}</dd></div>
+          {template.showTaxSummary && <div><dt>Tax <small>(manual amount)</small></dt><dd>{money(Number(invoice.tax), invoice.currency)}</dd></div>}
           {Number(invoice.credit_total) > 0 && <div><dt>Credits</dt><dd>− {money(Number(invoice.credit_total), invoice.currency)}</dd></div>}
           <div className={styles.grandTotal}><dt>Total</dt><dd>{money(Number(invoice.total), invoice.currency)}</dd></div>
           {Number(invoice.amount_paid) > 0 && <div><dt>Amount paid</dt><dd>{money(Number(invoice.amount_paid), invoice.currency)}</dd></div>}
@@ -173,7 +181,7 @@ export default async function InvoicePreviewPage({
         </dl>
       </section>
 
-      {invoice.signature_label && <section className={styles.signature}>
+      {template.showSignature && invoice.signature_label && <section className={styles.signature}>
         <span className={styles.signatureLine} />
         <b>{invoice.signature_label}</b>
         <small>Signature image is not configured.</small>

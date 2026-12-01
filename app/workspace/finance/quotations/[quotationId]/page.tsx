@@ -1,16 +1,18 @@
 import { notFound, redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { Modal } from "@/app/ui/Modal";
 import DocumentCustomFields from "../../DocumentCustomFields";
 import DocumentLineItems from "../../DocumentLineItems";
 import { updateQuotationDraft } from "../../actions";
 import { PrintButton } from "../../invoices/[invoiceId]/print-button";
+import { readFinanceTemplate } from "../../template-config";
 import styles from "../../invoices/[invoiceId]/invoice.module.css";
 
 type Quotation = {
   id: string; organization_id: string; client_id: string; quotation_number: string; status: string;
   currency: string; subtotal: number; tax: number; total: number; issue_date: string; valid_until: string;
-  purchase_order_number: string; document_notes: string; document_terms: string; signature_label: string; custom_fields: unknown;
+  purchase_order_number: string; document_notes: string; document_terms: string; signature_label: string; custom_fields: unknown; document_template_snapshot: unknown;
 };
 type LineItem = { id: string; group_name: string; description: string; quantity: number; unit: string; unit_price: number; line_total: number };
 type ClientOption = { id: string; name: string; status: string };
@@ -40,7 +42,7 @@ export default async function QuotationPreviewPage({
   const { data: canManage } = await supabase.rpc("has_org_permission", { target_org: membership.organization_id, permission_key: "finance.manage" });
   if (!canManage) redirect(`/workspace/finance?organization=${encodeURIComponent(membership.organization_id)}&error=forbidden`);
   const { data: rawQuotation } = await supabase.from("quotations").select(
-    "id,organization_id,client_id,quotation_number,status,currency,subtotal,tax,total,issue_date,valid_until,purchase_order_number,document_notes,document_terms,signature_label,custom_fields",
+    "id,organization_id,client_id,quotation_number,status,currency,subtotal,tax,total,issue_date,valid_until,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot",
   ).eq("id", quotationId).eq("organization_id", membership.organization_id).maybeSingle();
   if (!rawQuotation) notFound();
   const quotation = rawQuotation as Quotation;
@@ -57,6 +59,8 @@ export default async function QuotationPreviewPage({
     return typeof field.label === "string" && typeof field.value === "string" ? [{ label: field.label, value: field.value }] : [];
   }) : [];
   const isDraft = quotation.status === "draft";
+  const template = readFinanceTemplate(quotation.document_template_snapshot);
+  const templateClass = template.style === "editorial" ? styles.editorial : template.style === "formal" ? styles.formal : "";
 
   return <main className={styles.page}>
     <nav className={styles.actions} aria-label="Quotation actions">
@@ -80,17 +84,18 @@ export default async function QuotationPreviewPage({
       </Modal>}
       <PrintButton/>
     </nav>
-    <article className={styles.document}>
+    <article className={`${styles.document} ${templateClass}`} style={{ "--template-accent": template.accent } as CSSProperties}>
       {query.updated === "quotation" && <div className={styles.draftNotice} role="status">Draft quotation changes saved.</div>}
       <header className={styles.header}><div className={styles.brandBlock}><div className={styles.brand}>LET’S GO.<span>CENTRAL OS</span></div><b>{organization?.legal_name || organization?.name || "Let’s Go Digitals"}</b>{organization?.legal_name && organization.name !== organization.legal_name && <small>{organization.name}</small>}</div>
-        <div className={styles.documentHeading}><span className={styles.eyebrow}>SALES DOCUMENT</span><h1>Quotation</h1><span className={`${styles.status} ${isDraft ? styles.draft : ""}`}>{quotation.status.replaceAll("_", " ")}</span></div></header>
+        <div className={styles.documentHeading}><span className={styles.eyebrow}>SALES DOCUMENT</span><h1>Quotation</h1><span className={`${styles.status} ${isDraft ? styles.draft : ""}`}>{quotation.status.replaceAll("_", " ")}</span>{template.name && <small className={styles.templateLabel}>{template.name}{template.version ? ` · v${template.version}` : ""}</small>}</div></header>
       {isDraft && <div className={styles.draftNotice} role="note">Draft preview · This quotation has not been sent to the client.</div>}
       <section className={styles.metaGrid} aria-label="Quotation details"><div><span>Quotation number</span><b>{quotation.quotation_number}</b></div><div><span>Issue date</span><b>{dateLabel(quotation.issue_date)}</b></div><div><span>Valid until</span><b>{dateLabel(quotation.valid_until)}</b></div>{quotation.purchase_order_number && <div><span>PO / reference</span><b>{quotation.purchase_order_number}</b></div>}</section>
       <section className={styles.parties}><div><span>FROM</span><h2>{organization?.legal_name || organization?.name || "Let’s Go Digitals"}</h2><p>Let’s Go Digitals workspace</p></div><div><span>PREPARED FOR</span><h2>{client?.name ?? "Client"}</h2><p>Client billing details can be completed in the client profile.</p></div></section>
-      <section className={styles.items} aria-label="Quotation line items"><div className={styles.tableScroll}><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{lineItems.length ? lineItems.map((item) => <tr key={item.id}><td><b>{item.description}</b>{item.group_name && <small>{item.group_name}</small>}</td><td>{Number(item.quantity).toLocaleString("en-IN")} {item.unit}</td><td>{money(Number(item.unit_price), quotation.currency)}</td><td>{money(Number(item.line_total), quotation.currency)}</td></tr>) : <tr><td colSpan={4}>No line items are available for this quotation.</td></tr>}</tbody></table></div></section>
-      {(quotation.document_notes || quotation.document_terms) && <section className={styles.notes}>{quotation.document_notes && <div><h2>Notes</h2><p>{quotation.document_notes}</p></div>}{quotation.document_terms && <div><h2>Terms & conditions</h2><p>{quotation.document_terms}</p></div>}</section>}
-      <section className={styles.bottom}><div className={styles.paymentNote}><span>QUOTE SUMMARY</span><p>Pricing is valid until {dateLabel(quotation.valid_until)}. Acceptance can be recorded from the billing workspace.</p></div><dl className={styles.totals}><div><dt>Subtotal</dt><dd>{money(Number(quotation.subtotal), quotation.currency)}</dd></div><div><dt>Tax</dt><dd>{money(Number(quotation.tax), quotation.currency)}</dd></div><div className={styles.grandTotal}><dt>Quoted total</dt><dd>{money(Number(quotation.total), quotation.currency)}</dd></div></dl></section>
-      {quotation.signature_label && <section className={styles.signature}><span className={styles.signatureLine}/><b>{quotation.signature_label}</b><small>Signature image is not configured.</small></section>}
+      {customFields.length > 0 && <section className={styles.customFields} aria-label="Additional quotation details">{customFields.map((field, index) => <div key={`${field.label}-${index}`}><span>{field.label}</span><b>{field.value}</b></div>)}</section>}
+      <section className={styles.items} aria-label="Quotation line items"><div className={styles.tableScroll}><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{lineItems.length ? lineItems.map((item) => <tr key={item.id}><td><b>{item.description}</b>{template.groupLineItems && item.group_name && <small>{item.group_name}</small>}</td><td>{Number(item.quantity).toLocaleString("en-IN")} {item.unit}</td><td>{money(Number(item.unit_price), quotation.currency)}</td><td>{money(Number(item.line_total), quotation.currency)}</td></tr>) : <tr><td colSpan={4}>No line items are available for this quotation.</td></tr>}</tbody></table></div></section>
+      {(quotation.document_notes || (template.showTerms && quotation.document_terms)) && <section className={styles.notes}>{quotation.document_notes && <div><h2>Notes</h2><p>{quotation.document_notes}</p></div>}{template.showTerms && quotation.document_terms && <div><h2>Terms & conditions</h2><p>{quotation.document_terms}</p></div>}</section>}
+      <section className={styles.bottom}><div className={styles.paymentNote}><span>QUOTE SUMMARY</span><p>Pricing is valid until {dateLabel(quotation.valid_until)}. Acceptance can be recorded from the billing workspace.</p></div><dl className={styles.totals}><div><dt>Subtotal</dt><dd>{money(Number(quotation.subtotal), quotation.currency)}</dd></div>{template.showTaxSummary && <div><dt>Tax</dt><dd>{money(Number(quotation.tax), quotation.currency)}</dd></div>}<div className={styles.grandTotal}><dt>Quoted total</dt><dd>{money(Number(quotation.total), quotation.currency)}</dd></div></dl></section>
+      {template.showSignature && quotation.signature_label && <section className={styles.signature}><span className={styles.signatureLine}/><b>{quotation.signature_label}</b><small>Signature image is not configured.</small></section>}
       <footer className={styles.footer}><span>Prepared in Let’s Go Central · {organization?.name ?? "Agency workspace"}</span><small>This is a quotation preview, not a tax invoice.</small></footer>
     </article>
   </main>;
