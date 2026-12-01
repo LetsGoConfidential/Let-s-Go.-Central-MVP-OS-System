@@ -83,6 +83,7 @@ export async function updateClientDetails(formData: FormData) {
   const industry = String(formData.get("industry") ?? "").trim();
   const websiteInput = String(formData.get("website") ?? "").trim();
   const health = String(formData.get("health") ?? "");
+  const monthlyValue = Number(formData.get("monthly_value") ?? 0);
   const notes = String(formData.get("notes") ?? "").trim();
   const target = `/workspace/clients/${encodeURIComponent(clientId)}?organization=${encodeURIComponent(organizationId)}`;
   let website: string | null = null;
@@ -93,13 +94,13 @@ export async function updateClientDetails(formData: FormData) {
       website = parsed.origin;
     }
   } catch { redirect(`${target}&error=invalid`); }
-  if (!organizationId || !clientId || name.length < 2 || name.length > 160 || industry.length > 100 || notes.length > 5000 || !isOneOf(clientHealthValues, health)) redirect(`${target}&error=invalid`);
+  if (!organizationId || !clientId || name.length < 2 || name.length > 160 || industry.length > 100 || !Number.isFinite(monthlyValue) || monthlyValue < 0 || monthlyValue > 999999999999.99 || notes.length > 5000 || !isOneOf(clientHealthValues, health)) redirect(`${target}&error=invalid`);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: allowed } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" });
   if (!allowed) redirect(`${target}&error=forbidden`);
-  const { data, error } = await supabase.from("clients").update({ name, industry: industry || null, website, health, notes: notes || null }).eq("organization_id", organizationId).eq("id", clientId).select("id").maybeSingle();
+  const { data, error } = await supabase.from("clients").update({ name, industry: industry || null, website, monthly_value: monthlyValue, health, notes: notes || null }).eq("organization_id", organizationId).eq("id", clientId).select("id").maybeSingle();
   if (error || !data) redirect(`${target}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/clients"); revalidatePath(target);
   redirect(`${target}&updated=client`);

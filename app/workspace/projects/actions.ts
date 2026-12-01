@@ -61,8 +61,8 @@ export async function updateProjectDetails(formData: FormData) {
   const validDate = (value: string) => !value || (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value);
   if (!organizationId || !projectId || name.length < 2 || name.length > 180 || description.length > 5000 || !isOneOf(projectStatuses, status) || !isOneOf(priorities, priority) || !validDate(startDate) || !validDate(dueDate) || (startDate && dueDate && dueDate < startDate) || !Number.isFinite(budget) || budget < 0 || budget > 999999999999.99) redirect(`${target}&error=invalid`);
   const { supabase } = await workspaceWriter(organizationId);
-  const { error } = await supabase.from("projects").update({ name, description: description || null, client_id: clientId || null, status, priority, start_date: startDate || null, due_date: dueDate || null, budget }).eq("organization_id", organizationId).eq("id", projectId);
-  if (error) redirect(`${target}&error=save`);
+  const { data, error } = await supabase.from("projects").update({ name, description: description || null, client_id: clientId || null, status, priority, start_date: startDate || null, due_date: dueDate || null, budget }).eq("organization_id", organizationId).eq("id", projectId).select("id").maybeSingle();
+  if (error || !data) redirect(`${target}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/projects"); revalidatePath(`/workspace/projects/${projectId}`); revalidatePath("/workspace/tasks"); revalidatePath("/workspace/clients");
   redirect(`${target}&updated=1`);
 }
