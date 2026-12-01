@@ -167,27 +167,41 @@ export async function saveEmployeeKpiGoal(formData: FormData) {
   const memberId = String(formData.get("member_id") ?? "");
   const metricKey = String(formData.get("metric_key") ?? "");
   const title = String(formData.get("title") ?? "").trim();
-  const unit = metricKey === "tasks_on_time" ? "percent" : "count";
+  const unitInput = String(formData.get("unit") ?? "count");
+  const unit = metricKey === "custom" ? unitInput : metricKey === "tasks_on_time" ? "percent" : "count";
   const targetValue = Number(formData.get("target"));
+  const actualValue = Number(formData.get("actual_value") ?? 0);
   const periodStart = String(formData.get("period_start") ?? "");
   const periodEnd = String(formData.get("period_end") ?? "");
   const target = `/workspace/team/${encodeURIComponent(memberId)}?organization=${encodeURIComponent(organizationId)}`;
   const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-  if (!organizationId || !memberId || !["tasks_completed", "tasks_on_time", "leads_won"].includes(metricKey) || title.length < 2 || title.length > 120 || !Number.isFinite(targetValue) || targetValue <= 0 || (metricKey === "tasks_on_time" && targetValue > 100) || !validDate(periodStart) || !validDate(periodEnd) || periodEnd < periodStart) redirect(`${target}&error=kpi-invalid`);
+  if (!organizationId || !memberId || !["tasks_completed", "tasks_on_time", "leads_won", "custom"].includes(metricKey) || title.length < 2 || title.length > 120 || !Number.isFinite(targetValue) || targetValue <= 0 || !Number.isFinite(actualValue) || actualValue < 0 || (metricKey === "tasks_on_time" && targetValue > 100) || (metricKey === "custom" && (!['count', 'percent', 'currency'].includes(unit) || (unit === "percent" && (targetValue > 100 || actualValue > 100)))) || !validDate(periodStart) || !validDate(periodEnd) || periodEnd < periodStart) redirect(`${target}&error=kpi-invalid`);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: allowed } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" });
   if (!allowed) redirect(`${target}&error=kpi-forbidden`);
-  const { data: member } = await supabase.from("org_members").select("user_id").eq("organization_id", organizationId).eq("user_id", memberId).in("status", ["active", "suspended"]).neq("role", "client").maybeSingle();
+  const { data: member } = await supabase.from("org_members").select("user_id,department").eq("organization_id", organizationId).eq("user_id", memberId).in("status", ["active", "suspended"]).neq("role", "client").maybeSingle();
   if (!member) redirect(`${target}&error=kpi-invalid`);
-  const { error } = await supabase.from("employee_kpi_goals").upsert({
+  let departmentSnapshot = member.department ?? "";
+  if (metricKey === "custom") {
+    const { data: existingGoal, error: existingGoalError } = await supabase.from("employee_kpi_goals").select("department_snapshot").eq("organization_id", organizationId).eq("member_id", memberId).eq("metric_key", "custom").eq("title", title).eq("period_start", periodStart).maybeSingle();
+    if (existingGoalError) redirect(`${target}&error=kpi-save`);
+    if (existingGoal) departmentSnapshot = existingGoal.department_snapshot;
+  }
+  const goal = {
     organization_id: organizationId, member_id: memberId,
-    metric_key: metricKey as "tasks_completed" | "tasks_on_time" | "leads_won",
-    title, target: targetValue, unit, period_start: periodStart, period_end: periodEnd,
+    metric_key: metricKey as "tasks_completed" | "tasks_on_time" | "leads_won" | "custom",
+    title, target: targetValue, actual_value: metricKey === "custom" ? actualValue : 0,
+    unit: unit as "count" | "percent" | "currency",
+    department_snapshot: departmentSnapshot,
+    period_start: periodStart, period_end: periodEnd,
     updated_by: user.id,
-  }, { onConflict: "organization_id,member_id,metric_key,period_start" });
+  };
+  const { error } = metricKey === "custom"
+    ? await supabase.from("employee_kpi_goals").upsert(goal, { onConflict: "organization_id,member_id,metric_key,title,period_start" })
+    : await supabase.from("employee_kpi_goals").upsert(goal, { onConflict: "organization_id,member_id,metric_key,period_start" });
   if (error) redirect(`${target}&error=kpi-save`);
   revalidatePath("/workspace/team"); revalidatePath(`/workspace/team/${memberId}`);
   redirect(`${target}&kpi_saved=1`);

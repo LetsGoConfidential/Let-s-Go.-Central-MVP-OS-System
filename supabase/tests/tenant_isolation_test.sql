@@ -1,6 +1,6 @@
 begin;
 
-select plan(270);
+select plan(274);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -994,7 +994,31 @@ select results_eq(
   'Organization owner can assign a department to an employee'
 );
 
+select results_eq(
+  $$insert into public.employee_kpi_goals (organization_id, member_id, metric_key, title, target, actual_value, unit, department_snapshot, period_start, period_end) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'custom', 'Qualified follow-ups completed', 40, 12, 'count', 'Sales', '2026-12-01', '2026-12-31') returning department_snapshot::text, actual_value::numeric$$,
+  $$values ('Sales'::text, 12::numeric)$$,
+  'Organization owner can create a department-scoped KPI with manager-recorded progress'
+);
+
+select results_eq(
+  $$update public.employee_kpi_goals set actual_value = 15 where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed' returning actual_value::numeric$$,
+  $$values (15::numeric)$$,
+  'Organization owner can update manager-recorded KPI progress'
+);
+
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+
+select results_eq(
+  $$select actual_value::numeric, department_snapshot::text from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed'$$,
+  $$values (15::numeric, 'Sales'::text)$$,
+  'Employee can read their own department KPI progress'
+);
+
+select results_eq(
+  $$update public.employee_kpi_goals set actual_value = 100 where member_id = '10000000-0000-4000-8000-000000000002' and metric_key = 'custom' and title = 'Qualified follow-ups completed' returning actual_value::numeric$$,
+  $$select null::numeric where false$$,
+  'Employee cannot change manager-recorded KPI progress'
+);
 
 select is(
   public.has_org_permission('20000000-0000-4000-8000-000000000001', 'tasks.self.update'),
