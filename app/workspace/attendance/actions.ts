@@ -71,3 +71,35 @@ export async function reviewAttendanceCorrection(formData: FormData) {
   revalidatePath("/workspace/attendance");
   redirect(attendanceUrl(organizationId, "correctionReviewed", decision));
 }
+
+export async function saveEmployeeShiftSchedule(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const memberId = String(formData.get("member_id") ?? "");
+  const weekday = Number(formData.get("weekday"));
+  const start = String(formData.get("starts_at") ?? "");
+  const end = String(formData.get("ends_at") ?? "");
+  const breakMinutes = Number(formData.get("break_minutes"));
+  const effectiveFrom = String(formData.get("effective_from") ?? "");
+  const url = `/workspace/attendance?organization=${encodeURIComponent(organizationId)}`;
+  const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (!organizationId || !memberId || !Number.isInteger(weekday) || weekday < 0 || weekday > 6
+    || !validTime(start) || !validTime(end) || end <= start || !Number.isInteger(breakMinutes)
+    || breakMinutes < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) {
+    redirect(`${url}&error=shift-invalid`);
+  }
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { error } = await supabase.rpc("save_employee_shift_schedule", {
+    target_org: organizationId,
+    target_member: memberId,
+    target_weekday: weekday,
+    target_start: start,
+    target_end: end,
+    target_break_minutes: breakMinutes,
+    target_effective_from: effectiveFrom,
+  });
+  if (error) redirect(`${url}&error=${error.code === "42501" ? "forbidden" : "shift"}`);
+  revalidatePath("/workspace/attendance");
+  redirect(`${url}&shiftSaved=1`);
+}

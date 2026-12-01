@@ -1,6 +1,6 @@
 begin;
 
-select plan(290);
+select plan(295);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1232,6 +1232,39 @@ select throws_ok(
   $$select public.submit_attendance_correction('20000000-0000-4000-8000-000000000002', (select id from public.attendance_days where member_id = '10000000-0000-4000-8000-000000000002' limit 1), now()::timestamp, null::timestamp, 'Cross tenant attempt')$$,
   '42501', 'Not authorized to request attendance correction',
   'Employee cannot create attendance corrections across tenant boundaries'
+);
+
+select ok(
+  public.save_employee_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 1, '09:30', '18:30', 60, current_date) is not null,
+  'HR can assign a weekday shift to an employee in its organization'
+);
+
+select is(
+  (select count(*)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002'),
+  1,
+  'Employee can read their own shift schedule'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+
+select is(
+  (select count(*)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001'),
+  0,
+  'Manager without HR attendance permission cannot read employee shift schedules'
+);
+
+select throws_ok(
+  $$select public.save_employee_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 2, '09:30', '18:30', 60, current_date)$$,
+  '42501', 'Not authorized to manage employee shifts',
+  'Manager without HR attendance permission cannot change employee shifts'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+
+select throws_ok(
+  $$select public.save_employee_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 1, '09:30', '18:30', 540, current_date)$$,
+  '22023', 'Invalid shift schedule',
+  'Shift cannot have a break equal to or longer than its duration'
 );
 
 -- Sensitive compensation is visible to its employee or a payroll-authorized role.
