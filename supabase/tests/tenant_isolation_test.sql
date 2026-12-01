@@ -1,6 +1,6 @@
 begin;
 
-select plan(295);
+select plan(298);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -820,6 +820,24 @@ select throws_ok(
   $$insert into public.invoices (organization_id, client_id, invoice_number) values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS-INVOICE-MANAGER') returning id$$,
   '42501', null,
   'Manager without finance.manage cannot create an invoice'
+);
+
+select throws_ok(
+  $$select * from public.finance_summary('20000000-0000-4000-8000-000000000001')$$,
+  '42501', 'Finance permission required',
+  'Manager without finance.manage cannot read finance summary RPC'
+);
+
+select throws_ok(
+  $$select * from public.finance_monthly_trend('20000000-0000-4000-8000-000000000001', 6)$$,
+  '42501', 'Finance permission required',
+  'Manager without finance.manage cannot read finance trend RPC'
+);
+
+select throws_ok(
+  $$select * from public.receivables_aging('20000000-0000-4000-8000-000000000001')$$,
+  '42501', 'Finance permission required',
+  'Manager without finance.manage cannot read receivables aging RPC'
 );
 
 select results_eq(
