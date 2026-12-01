@@ -262,8 +262,8 @@ select results_eq(
 
 select results_eq(
   $$select company_name::text from public.leads where company_name like 'RLS fixture%' order by company_name$$,
-  $$values ('RLS fixture converted lead'::text)$$,
-  'Tenant A owner can read only Tenant A leads'
+  $$values ('RLS fixture converted lead'::text), ('RLS fixture owned employee lead'::text)$$,
+  'Tenant A owner can read all leads in Tenant A'
 );
 
 select results_eq(
