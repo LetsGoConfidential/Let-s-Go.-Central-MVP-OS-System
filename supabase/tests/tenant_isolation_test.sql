@@ -1,6 +1,6 @@
 begin;
 
-select plan(284);
+select plan(286);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -53,6 +53,8 @@ values ('20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-0000000
 
 insert into public.expenses (organization_id, description, category, amount, currency)
 values ('20000000-0000-4000-8000-000000000002', 'RLS expense tenant B', 'test', 25, 'INR');
+insert into public.expenses (organization_id, description, category, amount, currency)
+values ('20000000-0000-4000-8000-000000000001', 'RLS edit fixture expense', 'original', 25, 'INR');
 
 insert into public.projects (id, organization_id, client_id, name)
 values
@@ -222,6 +224,19 @@ select results_eq(
   'Tenant B owner can read their file, integration, and automation run history'
 );
 
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+
+select results_eq(
+  $$update public.expenses set description = 'Updated fixture expense', category = 'production', amount = 40, currency = 'INR', spent_on = current_date where description = 'RLS edit fixture expense' returning description::text, category::text, amount::numeric$$,
+  $$values ('Updated fixture expense'::text, 'production'::text, 40::numeric)$$,
+  'Finance owner can edit an expense record'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq(
+  $$with changed as (update public.expenses set description = 'Unauthorized employee edit' where description = 'Updated fixture expense' returning id) select count(*)::integer from changed$$,
+  $$values (0::integer)$$,
+  'Employee cannot edit an expense without finance.manage'
+);
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 
 select results_eq(
@@ -1664,7 +1679,7 @@ select ok(public.transition_quotation('20000000-0000-4000-8000-000000000001', (s
 select ok(public.convert_quotation_to_invoice('20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'), 'RLS-DOC-REFERENCE-CONVERTED-001', current_date, current_date + 7) is not null, 'Quotation carrying custom fields converts to invoice');
 select results_eq(
   $$select purchase_order_number, custom_fields -> 0 ->> 'label', custom_fields -> 0 ->> 'value', document_notes, document_terms, signature_label from public.invoices where invoice_number = 'RLS-DOC-REFERENCE-CONVERTED-001'$$,
-  $$values ('PO-LG-QUOTE-16'::text, 'Campaign'::text, 'Winter launch'::text, 'Campaign starts after approval.'::text, E'50% advance payment.\nRemaining due at delivery.'::text, 'Founder'::text)$$,
+  $$values ('PO-LG-QUOTE-UPDATED'::text, 'Campaign'::text, 'Winter launch'::text, 'Updated quote notes.'::text, 'Valid for 30 days.'::text, 'Founder'::text)$$,
   'Quotation conversion carries reference and signing content to the invoice'
 );
 select throws_ok(

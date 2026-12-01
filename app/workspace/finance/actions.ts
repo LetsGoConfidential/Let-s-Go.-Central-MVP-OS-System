@@ -428,6 +428,28 @@ export async function createExpense(formData: FormData) {
   redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&created=expense`);
 }
 
+export async function updateExpense(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const expenseId = String(formData.get("expense_id") ?? "");
+  const description = String(formData.get("description") ?? "").trim();
+  const category = String(formData.get("category") ?? "").trim();
+  const amount = Number(formData.get("amount") ?? 0);
+  const spentOn = String(formData.get("spent_on") ?? "");
+  const currency = String(formData.get("currency") ?? "INR").toUpperCase();
+  const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(spentOn) && Number.isFinite(Date.parse(`${spentOn}T00:00:00Z`)) && new Date(`${spentOn}T00:00:00Z`).toISOString().slice(0, 10) === spentOn;
+  if (!validUuid.test(organizationId) || !validUuid.test(expenseId) || description.length < 2 || description.length > 180
+    || category.length < 2 || category.length > 60 || !Number.isFinite(amount) || amount <= 0 || amount > 999999999999.99
+    || !/^[A-Z]{3}$/.test(currency) || !validDate) fail(organizationId);
+  const supabase = await authorizedFinanceClient(organizationId);
+  const { data: updated, error } = await supabase.from("expenses").update({ description, category, amount, currency, spent_on: spentOn })
+    .eq("id", expenseId).eq("organization_id", organizationId).select("id").maybeSingle();
+  if (error || !updated) fail(organizationId, "save");
+  revalidatePath("/workspace");
+  revalidatePath("/workspace/finance");
+  redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&updated=expense`);
+}
+
 export async function createRecurringInvoiceSchedule(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const invoiceId = String(formData.get("source_invoice_id") ?? "");
