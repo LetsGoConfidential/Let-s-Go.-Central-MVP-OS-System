@@ -59,6 +59,25 @@ export async function uploadEmployeeDocument(formData: FormData) {
   go(organizationId, "uploaded");
 }
 
+export async function updateEmployeeDocumentAccess(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const documentId = String(formData.get("document_id") ?? "");
+  const category = String(formData.get("category") ?? "");
+  const employeeVisible = formData.get("employee_visible") === "on";
+  if (!uuidPattern.test(organizationId) || !uuidPattern.test(documentId) || !categories.has(category)) go(organizationId, "invalid");
+  const { supabase, allowed } = await authorize(organizationId);
+  if (!allowed) go(organizationId, "forbidden");
+  const { data: updated, error } = await supabase.rpc("update_employee_document_access", {
+    target_org: organizationId,
+    target_document: documentId,
+    new_category: category,
+    new_employee_visible: employeeVisible,
+  });
+  if (error || !updated) go(organizationId, "update_error");
+  revalidatePath("/workspace/people/documents");
+  go(organizationId, "updated");
+}
+
 export async function deleteEmployeeDocument(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const documentId = String(formData.get("document_id") ?? "");

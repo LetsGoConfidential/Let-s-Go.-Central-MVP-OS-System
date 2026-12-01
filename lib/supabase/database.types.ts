@@ -69,6 +69,7 @@ export type Database = {
       has_org_permission: { Args: { target_org: string; permission_key: string }; Returns: boolean };
       create_employee_document: { Args: { target_org: string; target_member: string; target_category: string; target_filename: string; target_mime: string; target_size: number; target_employee_visible: boolean }; Returns: string };
       delete_employee_document: { Args: { target_org: string; target_document: string }; Returns: boolean };
+      update_employee_document_access: { Args: { target_org: string; target_document: string; new_category: string; new_employee_visible: boolean }; Returns: boolean };
       set_assigned_task_status: { Args: { target_org: string; target_task: string; new_status: string }; Returns: boolean };
       create_organization: { Args: { org_name: string; org_slug: string }; Returns: string };
       create_client_with_contact: { Args: { target_org: string; client_name: string; client_industry?: string | null; client_website?: string | null; client_monthly_value?: number; contact_first_name?: string | null; contact_last_name?: string | null; contact_email?: string | null; contact_phone?: string | null }; Returns: string };

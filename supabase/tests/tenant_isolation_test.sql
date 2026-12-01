@@ -1,6 +1,6 @@
 begin;
 
-select plan(286);
+select plan(290);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1807,6 +1807,16 @@ select set_config('test.private_employee_doc', public.create_employee_document(
 select set_config('test.hr_employee_doc', public.create_employee_document(
   '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002',
   'contract', 'hr-specialist-contract.pdf', 'application/pdf', 1600, true)::text, true);
+select ok(public.update_employee_document_access(
+  '20000000-0000-4000-8000-000000000001', current_setting('test.visible_employee_doc')::uuid, 'tax', true
+), 'HR can update an employee document category and sharing access');
+select results_eq(
+  $$select category::text, employee_visible from public.employee_documents where id = current_setting('test.visible_employee_doc')::uuid$$,
+  $$values ('tax'::text, true)$$,
+  'Employee document changes keep the sharing flag and save the selected category'
+);
+select is((select count(*)::integer from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001' and entity_type = 'employee_documents' and entity_id = current_setting('test.visible_employee_doc') and action = 'update'), 1,
+  'HR document access edits create an audit record');
 insert into storage.objects (bucket_id, name) values
   ('employee-files', '20000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000005/' || current_setting('test.visible_employee_doc')),
   ('employee-files', '20000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000005/' || current_setting('test.private_employee_doc')),
@@ -1842,6 +1852,10 @@ select results_eq(
 select throws_ok(
   $$select public.create_employee_document('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', 'other', 'forged.pdf', 'application/pdf', 100, true)$$,
   '42501', 'HR document permission required', 'Employee cannot create HR records through the privileged RPC'
+);
+select throws_ok(
+  $$select public.update_employee_document_access('20000000-0000-4000-8000-000000000001', current_setting('test.visible_employee_doc')::uuid, 'other', false)$$,
+  '42501', 'HR document permission required', 'Employee cannot change HR document category or access'
 );
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 select results_eq(
