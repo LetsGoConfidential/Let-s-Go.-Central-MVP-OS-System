@@ -1,6 +1,6 @@
 begin;
 
-select plan(313);
+select plan(318);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -115,6 +115,11 @@ values ('tenant-files', '20000000-0000-4000-8000-000000000002/RLS-storage-object
 
 insert into public.integrations (id, organization_id, provider, display_name, status)
 values ('73000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'slack', 'RLS Tenant B Slack', 'disconnected');
+
+insert into public.integrations (id, organization_id, provider, display_name, status, external_account_id, secret_reference, scopes)
+values ('73000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'slack', 'RLS Tenant A Slack', 'connected', 'T-RLS-A', 'vault://integration_secrets/76000000-0000-4000-8000-000000000001', '{chat:write}');
+insert into public.integration_secrets (id, organization_id, integration_id, encrypted_credentials)
+values ('76000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '73000000-0000-4000-8000-000000000001', repeat('A', 64));
 
 insert into public.automation_rules (id, organization_id, name, trigger_type, created_by)
 values ('74000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'RLS Tenant B rule', 'manual', '10000000-0000-4000-8000-000000000004');
@@ -2062,6 +2067,29 @@ select ok(exists (
   select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
     and entity_type = 'employee_documents' and entity_id = current_setting('test.visible_employee_doc') and action = 'delete'
 ), 'Document deletion is audited without storing file contents');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select throws_ok(
+  $$select public.disconnect_slack_integration('20000000-0000-4000-8000-000000000001', '73000000-0000-4000-8000-000000000001')$$,
+  '42501', 'Workspace permission required', 'A different-tenant owner cannot disconnect this Slack connection'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select ok(public.disconnect_slack_integration('20000000-0000-4000-8000-000000000001', '73000000-0000-4000-8000-000000000001'),
+  'Tenant owner can disconnect Slack through the permission-checked RPC');
+select results_eq(
+  $$select status::text, external_account_id::text, secret_reference::text, cardinality(scopes)::integer from public.integrations where id = '73000000-0000-4000-8000-000000000001'$$,
+  $$values ('disconnected'::text, null::text, null::text, 0::integer)$$,
+  'Disconnect clears the provider identity, granted scopes, and secret reference'
+);
+select results_eq(
+  $$select count(*)::bigint from public.integration_secrets where integration_id = '73000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$,
+  'Disconnect deletes the encrypted provider credentials'
+);
+select ok(exists (
+  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'integrations' and entity_id = '73000000-0000-4000-8000-000000000001' and action = 'update'
+), 'Slack disconnect is recorded in the tenant audit log');
 
 select * from finish();
 rollback;

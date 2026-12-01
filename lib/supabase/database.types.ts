@@ -135,6 +135,7 @@ export type Database = {
       run_task_automation: { Args: { target_org: string; rule_id: string; request_key: string }; Returns: string };
       retry_automation_run: { Args: { target_org: string; run_id: string; request_key: string }; Returns: string };
       store_slack_integration: { Args: { target_org: string; slack_team_id: string; slack_team_name: string; encrypted_credentials: string; token_expires_at: string | null; granted_scopes: string[] }; Returns: string };
+      disconnect_slack_integration: { Args: { target_org: string; target_integration: string }; Returns: boolean };
       claim_ai_request: { Args: { target_org: string; target_user: string; request_limit?: number }; Returns: boolean };
       process_automation_jobs: { Args: { batch_size?: number }; Returns: number };
       convert_won_lead_to_client: { Args: { target_org: string; target_lead: string }; Returns: string };

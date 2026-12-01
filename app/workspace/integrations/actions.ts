@@ -82,3 +82,17 @@ export async function removeIntegration(formData: FormData) {
   revalidatePath("/workspace/integrations");
   redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&removed=1`);
 }
+
+export async function disconnectSlackIntegration(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const integrationId = String(formData.get("integration_id") ?? "");
+  if (!organizationId || !integrationId) redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&error=invalid`);
+  const { supabase } = await authorized(organizationId);
+  const { data, error } = await supabase.rpc("disconnect_slack_integration", {
+    target_org: organizationId,
+    target_integration: integrationId,
+  });
+  if (error || !data) redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&error=disconnect`);
+  revalidatePath("/workspace/integrations");
+  redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&disconnected=1`);
+}
