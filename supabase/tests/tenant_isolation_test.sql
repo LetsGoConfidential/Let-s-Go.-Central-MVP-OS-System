@@ -1233,7 +1233,7 @@ select ok(
 );
 
 select ok(
-  public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', current_date + 30, 60000, 3500, 8000, 'INR', 'Annual increment') is not null,
+  public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', date_trunc('month', current_date + interval '2 months')::date, 60000, 3500, 8000, 'INR', 'Annual increment') is not null,
   'Owner can add a future-dated increment to compensation history'
 );
 
@@ -1245,7 +1245,7 @@ select results_eq(
 
 select results_eq(
   $$select monthly_base::numeric, effective_to from public.employee_compensation where member_id = '10000000-0000-4000-8000-000000000002' order by effective_from limit 1$$,
-  $$select 50000::numeric, current_date + 29$$,
+  $$select 50000::numeric, date_trunc('month', current_date + interval '2 months')::date - 1$$,
   'Salary change closes the previous record the day before the new effective date'
 );
 
