@@ -38,4 +38,4 @@ This roadmap is the working sequence for finishing the product UI and implementa
 4. Apply/review migrations in the configured customer Supabase project; verify invitation and password recovery end to end.
 5. Confirm deployment, backups, error monitoring, accessibility/privacy review, and live provider connectors before a customer pilot.
 
-Current code status by route is maintained in the [product review guide](product-review-guide.md). The next product UI sweep follows this sequence, beginning with sales, clients, projects, and tasks after this authentication foundation.
+Current code status by route is maintained in the [product review guide](product-review-guide.md). The latest UI/validation slice completes task creation and detail editing with project and active teammate assignment. Continue next with content calendar and review usability, then the People hub, Team/KPI, Finance templates and billing flows, reports, integrations, automations, AI, files, audit, and settings. Every step still requires the release checks above; code completion does not imply live tenant verification.
