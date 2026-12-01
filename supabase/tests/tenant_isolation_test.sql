@@ -1,6 +1,6 @@
 begin;
 
-select plan(279);
+select plan(284);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1629,6 +1629,36 @@ select results_eq(
   $$values ('Campaign starts after approval.'::text, E'50% advance payment.\nRemaining due at delivery.'::text, 'Founder'::text)$$,
   'Quotation stores notes, ordered terms text, and signature label'
 );
+select ok(public.update_quotation_draft(
+  '20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'),
+  '40000000-0000-4000-8000-000000000001', 'RLS-DOC-REFERENCE-QUOTE-001', 'INR', 150, current_date, current_date + 30,
+  '[{"group_name":"Delivery","description":"Website redesign","quantity":1,"unit":"project","unit_price":1200},{"group_name":"Support","description":"Launch assistance","quantity":2,"unit":"hours","unit_price":300}]'::jsonb,
+  'PO-LG-QUOTE-UPDATED', '[{"label":"Campaign","value":"Winter launch"}]'::jsonb,
+  'Updated quote notes.', 'Valid for 30 days.', 'Founder'
+), 'Finance owner can edit quotation draft details and line items');
+select results_eq(
+  $$select q.subtotal::numeric, q.tax::numeric, q.total::numeric, q.valid_until, q.purchase_order_number, count(qi.id)::bigint from public.quotations q join public.quotation_items qi on qi.organization_id = q.organization_id and qi.quotation_id = q.id where q.quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001' group by q.id$$,
+  $$values (1800::numeric, 150::numeric, 1950::numeric, (current_date + 30)::date, 'PO-LG-QUOTE-UPDATED'::text, 2::bigint)$$,
+  'Quotation edit recalculates subtotal and total and stores its validity and reference'
+);
+select ok(public.update_quotation_draft(
+  '20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'),
+  '40000000-0000-4000-8000-000000000001', 'RLS-DOC-REFERENCE-QUOTE-001', 'INR', 150, current_date, current_date + 30,
+  '[{"group_name":"Delivery","description":"Final scope","quantity":1,"unit":"project","unit_price":75}]'::jsonb,
+  'PO-LG-QUOTE-UPDATED', '[{"label":"Campaign","value":"Winter launch"}]'::jsonb,
+  'Updated quote notes.', 'Valid for 30 days.', 'Founder'
+), 'Finance owner can replace a quotation draft with fewer line items');
+select results_eq(
+  $$select q.subtotal::numeric, q.total::numeric, count(qi.id)::bigint, min(qi.description)::text from public.quotations q join public.quotation_items qi on qi.organization_id = q.organization_id and qi.quotation_id = q.id where q.quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001' group by q.id$$,
+  $$values (75::numeric, 225::numeric, 1::bigint, 'Final scope'::text)$$,
+  'Replacing quotation draft lines removes the stale rows and recalculates its total'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select throws_ok(
+  $$select public.update_quotation_draft('20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'), '40000000-0000-4000-8000-000000000001', 'RLS-DOC-REFERENCE-QUOTE-001', 'INR', 0, current_date, current_date + 30, '[{"description":"Unauthorized","quantity":1,"unit_price":1}]'::jsonb, '', '[]'::jsonb, '', '', '')$$,
+  '42501', 'Finance permission required', 'Employee cannot edit a quotation draft without finance permission'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 select ok(public.transition_quotation('20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'), 'send'), 'Quotation with reference details can be sent');
 select ok(public.transition_quotation('20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'), 'accept'), 'Quotation with reference details can be accepted');
 select ok(public.convert_quotation_to_invoice('20000000-0000-4000-8000-000000000001', (select id from public.quotations where quotation_number = 'RLS-DOC-REFERENCE-QUOTE-001'), 'RLS-DOC-REFERENCE-CONVERTED-001', current_date, current_date + 7) is not null, 'Quotation carrying custom fields converts to invoice');

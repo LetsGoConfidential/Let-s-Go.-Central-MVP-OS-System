@@ -162,6 +162,52 @@ export async function updateInvoiceDraft(formData: FormData) {
   redirect(`/workspace/finance/invoices/${invoiceId}?organization=${encodeURIComponent(organizationId)}&updated=invoice`);
 }
 
+export async function updateQuotationDraft(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const quotationId = String(formData.get("quotation_id") ?? "");
+  const clientId = String(formData.get("client_id") ?? "");
+  const quotationNumber = String(formData.get("quotation_number") ?? "").trim();
+  const purchaseOrderNumber = String(formData.get("purchase_order_number") ?? "").trim();
+  const documentNotes = String(formData.get("document_notes") ?? "").trim();
+  const documentTerms = String(formData.get("document_terms") ?? "").trim();
+  const signatureLabel = String(formData.get("signature_label") ?? "").trim();
+  const customFields = readDocumentCustomFields(formData, organizationId);
+  const currency = String(formData.get("currency") ?? "INR").toUpperCase();
+  const tax = Number(formData.get("tax") ?? 0);
+  const issueDate = String(formData.get("issue_date") ?? "");
+  const validUntil = String(formData.get("valid_until") ?? "");
+  const lines = readDocumentLines(formData, organizationId, tax);
+  const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  if (!validUuid.test(organizationId) || !validUuid.test(quotationId) || !validUuid.test(clientId)
+    || quotationNumber.length < 2 || quotationNumber.length > 40 || purchaseOrderNumber.length > 60
+    || documentNotes.length > 2000 || documentTerms.length > 5000 || signatureLabel.length > 80
+    || !/^[A-Z]{3}$/.test(currency) || !Number.isFinite(tax) || !validDate(issueDate) || !validDate(validUntil) || validUntil < issueDate) fail(organizationId);
+
+  const supabase = await authorizedFinanceClient(organizationId);
+  const { error } = await supabase.rpc("update_quotation_draft", {
+    target_org: organizationId,
+    target_quotation: quotationId,
+    target_client: clientId,
+    new_quotation_number: quotationNumber,
+    quote_currency: currency,
+    quote_tax: tax,
+    quote_issue_date: issueDate,
+    quote_valid_until: validUntil,
+    target_items: lines as unknown as Json,
+    document_purchase_order: purchaseOrderNumber,
+    document_custom_fields: customFields as unknown as Json,
+    notes_input: documentNotes,
+    terms_input: documentTerms,
+    signature_label_input: signatureLabel,
+  });
+  if (error) fail(organizationId, "save");
+  revalidatePath("/workspace");
+  revalidatePath("/workspace/finance");
+  revalidatePath(`/workspace/finance/quotations/${quotationId}`);
+  redirect(`/workspace/finance/quotations/${quotationId}?organization=${encodeURIComponent(organizationId)}&updated=quotation`);
+}
+
 export async function createQuotation(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const clientId = String(formData.get("client_id") ?? "");
