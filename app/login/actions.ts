@@ -3,18 +3,17 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { headers } from "next/headers";
 
 export async function signIn(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  if (!email || !password) redirect("/login?error=missing-fields");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password || password.length > 128) redirect("/login?error=missing-fields");
   if (!isSupabaseConfigured()) redirect("/login?error=configuration");
 
   let error: unknown;
   try {
     const supabase = await createClient();
-    ({ error } = await supabase.auth.signInWithPassword({ email, password }));
+    ({ error } = await supabase.auth.signInWithPassword({ email: email.toLowerCase(), password }));
   } catch {
     redirect("/login?error=auth-unavailable");
   }
@@ -24,12 +23,21 @@ export async function signIn(formData: FormData) {
 
 export async function requestPasswordReset(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
-  if (!email || email.length > 254) redirect("/login?reset=sent");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) redirect("/login?reset=sent");
   if (!isSupabaseConfigured()) redirect("/login?error=configuration");
   try {
     const supabase = await createClient();
-    const headerStore = await headers();
-    const origin = process.env.NEXT_PUBLIC_SITE_URL || headerStore.get("origin") || "http://localhost:3000";
+    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+    const siteUrl = configuredSiteUrl || (process.env.NODE_ENV === "development" ? "http://localhost:3000" : "");
+    let origin: string;
+    try {
+      const parsedSiteUrl = new URL(siteUrl);
+      if (!(parsedSiteUrl.protocol === "https:" || parsedSiteUrl.protocol === "http:") || parsedSiteUrl.username || parsedSiteUrl.password) throw new Error("Invalid site origin");
+      origin = parsedSiteUrl.origin;
+    } catch {
+      redirect("/login?error=site-configuration");
+    }
+    if (!origin) redirect("/login?error=site-configuration");
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/auth/reset-password")}`,
     });

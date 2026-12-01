@@ -16,12 +16,13 @@ export async function createLead(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const companyName = String(formData.get("company_name") ?? "").trim();
   const contactName = String(formData.get("contact_name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const phone = String(formData.get("phone") ?? "").trim();
   const source = String(formData.get("source") ?? "").trim();
   const estimatedValue = Number(formData.get("estimated_value") ?? 0);
 
   const emailIsValid = !email || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
-  if (!organizationId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || source.length > 100 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99) {
+  if (!organizationId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || phone.length > 40 || source.length > 100 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99) {
     redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   }
 
@@ -36,6 +37,7 @@ export async function createLead(formData: FormData) {
     company_name: companyName,
     contact_name: contactName || null,
     email: email || null,
+    phone: phone || null,
     source: source || null,
     stage: "new",
     estimated_value: estimatedValue,
@@ -119,4 +121,39 @@ export async function updateLeadNextAction(formData: FormData) {
   revalidatePath("/workspace/sales");
   revalidatePath(`/workspace/sales/${leadId}`);
   redirect(`/workspace/sales/${leadId}?organization=${encodeURIComponent(organizationId)}&saved=1`);
+}
+
+export async function updateLeadProfile(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const leadId = String(formData.get("lead_id") ?? "");
+  const companyName = String(formData.get("company_name") ?? "").trim();
+  const contactName = String(formData.get("contact_name") ?? "").trim();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const source = String(formData.get("source") ?? "").trim();
+  const estimatedValue = Number(formData.get("estimated_value"));
+  const probability = Number(formData.get("probability"));
+  const emailIsValid = !email || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+  if (!organizationId || !leadId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || phone.length > 40 || source.length > 100 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99 || !Number.isInteger(probability) || probability < 0 || probability > 100) {
+    redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=invalid-profile`);
+  }
+  const { data: canWrite } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" });
+  if (!canWrite) redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+  const { data, error } = await supabase.from("leads").update({
+    company_name: companyName,
+    contact_name: contactName || null,
+    email: email || null,
+    phone: phone || null,
+    source: source || null,
+    estimated_value: estimatedValue,
+    probability,
+  }).eq("id", leadId).eq("organization_id", organizationId).is("converted_client_id", null).select("id").maybeSingle();
+  if (error || !data) redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=save`);
+  revalidatePath("/workspace");
+  revalidatePath("/workspace/sales");
+  revalidatePath(`/workspace/sales/${leadId}`);
+  redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&saved=profile`);
 }

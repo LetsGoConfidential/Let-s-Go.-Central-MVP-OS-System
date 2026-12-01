@@ -9,7 +9,7 @@ Let’s Go Central is an agency operating system. Let’s Go Digitals is the fir
 | Area | MVP decision | Why |
 |---|---|---|
 | Web | Next.js 16 App Router + TypeScript | Server-rendered app shell with typed domain boundaries and room for interactive client components |
-| Identity | Supabase Auth | Email/password and invitation flows fit the first team; identity is separate from organization membership |
+| Identity | Supabase Auth with its signed JWT access/refresh session | Email/password and invitation flows fit the first team; identity is separate from organization membership. Supabase owns JWT signing, rotation, and verification; the app does not mint custom bearer tokens. |
 | Data | Supabase-managed PostgreSQL | Relational links, constraints, reporting queries, and JSON for flexible provider payloads |
 | Tenant isolation | Shared database, `organization_id` on every tenant-owned row, PostgreSQL RLS | Low operational overhead for the first tenant while enforcing tenant boundaries in the database |
 | Authorization | Organization membership roles plus permission keys; RLS-backed helpers | Simple defaults for owner/admin/manager/member/client, with per-organization custom roles |
@@ -51,6 +51,8 @@ Every tenant-owned foreign key is paired with `organization_id` where the refere
 5. Organization creation runs through the `create_organization` database function, which atomically creates the tenant, owner membership, and administrator role.
 6. Invitations are created by an authorized server action and accepted only when the authenticated user's email matches the invitation. The service-role key is server-only; callbacks never trust a caller-supplied identity.
 7. Audited mutations emit an audit row. Audit data is read-only to authenticated client roles.
+
+Authentication sessions use the Supabase Auth JWT through `@supabase/ssr` cookies. The server validates the authenticated user with `auth.getUser()` before protected actions; PostgreSQL RLS checks the JWT subject and active organization membership for data access. Do not copy access tokens into local storage, create a parallel JWT secret, or trust decoded-but-unverified claims. Registration is invite-only: founder/admin/authorized HR roles create the invitation, Supabase verifies the email link, and the invited user sets their own password on `/auth/complete-invitation`. The public `/register` page explains this flow but cannot create an account or choose a role.
 
 `owner` and `admin` can manage all tenant data. `manager` can do normal workspace writes but cannot administer organization settings, finance, membership, or HR leave/attendance/payroll by default. Internal `member` is read-only unless an organization grants specific custom permissions such as `workspace.write`, KPI review, leave management, attendance visibility, regular-member invitations, or `tasks.self.update`. The assigned-task permission restricts task and comment rows to the member's own assignments and supports status changes and progress notes only. Department labels are organizational metadata, not a data boundary; the current permission model does not isolate every non-task record by department. A `client` identity is excluded from internal organization data until a separately scoped client portal policy exists.
 
