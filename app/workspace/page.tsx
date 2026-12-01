@@ -35,9 +35,10 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   }
 
   const orgId = activeMembership.organization_id;
-  const [{ data: canManageFinance }, { data: canWrite }, { data: canUpdateOwnTasks }, { data: canManageTeam }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }] = await Promise.all([
+  const [{ data: canManageFinance }, { data: canWrite }, { data: canManageOwnSales }, { data: canUpdateOwnTasks }, { data: canManageTeam }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "finance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "workspace.write" }),
+    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "sales.manage_own" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "tasks.self.update" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "team.performance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
@@ -107,7 +108,8 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
       <div className="nav-caption">WORKSPACE</div>
       <nav aria-label="Main navigation">
         <a className="nav-link active" href={`/workspace?organization=${orgId}`}><Activity size={17}/><span>Overview</span></a>
-        {canWrite && <><a className="nav-link" href={`/workspace/sales?organization=${orgId}`}><Activity size={17}/><span>Sales &amp; CRM</span></a><a className="nav-link" href={`/workspace/clients?organization=${orgId}`}><Users size={17}/><span>Clients</span></a><a className="nav-link" href={`/workspace/projects?organization=${orgId}`}><FileText size={17}/><span>Projects</span></a><a className="nav-link" href={`/workspace/content?organization=${orgId}`}><CalendarClock size={17}/><span>Content</span></a></>}
+        {(canWrite || canManageOwnSales || isSalesDepartment) && <a className="nav-link" href={`/workspace/sales?organization=${orgId}`}><Activity size={17}/><span>{canWrite ? "Sales & CRM" : "My sales pipeline"}</span></a>}
+        {canWrite && <><a className="nav-link" href={`/workspace/clients?organization=${orgId}`}><Users size={17}/><span>Clients</span></a><a className="nav-link" href={`/workspace/projects?organization=${orgId}`}><FileText size={17}/><span>Projects</span></a><a className="nav-link" href={`/workspace/content?organization=${orgId}`}><CalendarClock size={17}/><span>Content</span></a></>}
         {(canWrite || selfOnly) && <a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}><ListTodo size={17}/><span>{selfOnly ? "My tasks" : "Tasks"}</span></a>}
         <a className="nav-link" href={`/workspace/people?organization=${orgId}`}><Users size={17}/><span>{canManagePeople ? "Attendance & Payroll · HR" : "Attendance & Payroll"}</span></a>
         {(canWrite || canManageTeam) && <a className="nav-link" href={`/workspace/team?organization=${orgId}`}><Users size={17}/><span>Team &amp; KPIs</span></a>}
