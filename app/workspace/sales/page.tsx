@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { convertWonLead, createLead, updateLeadStage } from "./actions";
 import { Modal } from "@/app/ui/Modal";
 
-type Membership = { organization_id: string; role: string; organizations: { name: string; slug: string; currency: string } | { name: string; slug: string; currency: string }[] | null };
+type Membership = { organization_id: string; role: string; department: string | null; organizations: { name: string; slug: string; currency: string } | { name: string; slug: string; currency: string }[] | null };
 
 function orgName(membership: Membership) {
   const relation = membership.organizations;
@@ -17,22 +17,30 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: membershipRows } = await supabase.from("org_members").select("organization_id, role, organizations(name, slug, currency)").eq("user_id", user.id).eq("status", "active");
+  const { data: membershipRows } = await supabase.from("org_members").select("organization_id, role, department, organizations(name, slug, currency)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
   const membership = memberships.find((item) => item.organization_id === params.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;
   const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: organization?.currency?.trim() || "INR", maximumFractionDigits: 0 });
 
+  const [{ data: canWrite }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: membership.organization_id, permission_key: "workspace.write" }),
+  ]);
+  const isSalesDepartment = Boolean(membership.department?.toLowerCase().includes("sales"));
+  if (!canWrite && !isSalesDepartment) redirect(`/workspace?organization=${membership.organization_id}`);
   let leadsQuery = supabase.from("leads").select("id, company_name, contact_name, source, stage, estimated_value, probability, next_action, converted_client_id, created_at").eq("organization_id", membership.organization_id).order("created_at", { ascending: false }).limit(100);
+  if (!canWrite) leadsQuery = leadsQuery.eq("owner_id", user.id);
   const search = (params.q ?? "").trim().slice(0, 100);
   if (search) leadsQuery = leadsQuery.ilike("company_name", `%${search}%`);
-  const [{ data: leads }, { data: canWrite }, { data: summaryRows }] = await Promise.all([
+  const [{ data: leads }, summaryResult] = await Promise.all([
     leadsQuery,
-    supabase.rpc("has_org_permission", { target_org: membership.organization_id, permission_key: "workspace.write" }),
-    supabase.rpc("sales_summary", { target_org: membership.organization_id }),
+    canWrite
+      ? supabase.rpc("sales_summary", { target_org: membership.organization_id })
+      : supabase.rpc("sales_my_summary", { target_org: membership.organization_id }),
   ]);
 
+  const summaryRows = summaryResult.data;
   const summary = summaryRows?.[0];
   const stageLabels: Record<string, string> = { new: "New", qualified: "Qualified", proposal: "Proposal", negotiation: "Negotiation", won: "Won", lost: "Lost" };
 
@@ -47,7 +55,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
     <section className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>{orgName(membership)}</span><span className="slash">/</span><b>Sales & CRM</b><span className="live-label">Live workspace</span></div><div className="top-actions"><span className="signed-in-as">{user.email}</span></div></header>
       <div id="main-content" tabIndex={-1} className="content-wrap">
-        <section className="welcome-row"><div><div className="eyebrow">SALES WORKSPACE</div><h1>Sales & CRM</h1><p>Track leads, move deals forward, and keep next steps visible.</p></div>{canWrite && <a className="primary-button sales-create-link" href="#new-lead"><Plus size={17}/> New lead</a>}</section>
+        <section className="welcome-row"><div><div className="eyebrow">SALES WORKSPACE</div><h1>{canWrite ? "Sales & CRM" : "My sales pipeline"}</h1><p>{canWrite ? "Track leads, move deals forward, and keep next steps visible." : "Review only the leads assigned to your account. Ask a manager for updates or reassignment."}</p></div>{canWrite && <a className="primary-button sales-create-link" href="#new-lead"><Plus size={17}/> New lead</a>}</section>
         <section className="sales-summary-grid"><article className="metric card"><div className="metric-top"><span>Open pipeline value</span></div><div className="metric-value">{money.format(Number(summary?.pipeline_value ?? 0))}</div><div className="live-metric-detail">Sum of active lead estimates</div></article><article className="metric card"><div className="metric-top"><span>Active leads</span></div><div className="metric-value">{summary?.open_lead_count ?? 0}</div><div className="live-metric-detail">Not yet won or closed</div></article><article className="metric card"><div className="metric-top"><span>In proposal</span></div><div className="metric-value">{summary?.proposal_count ?? 0}</div><div className="live-metric-detail">Waiting on a prospect decision</div></article></section>
         <section className="card leads-card"><div className="leads-heading"><div><h2>Lead pipeline</h2><p>{leads?.length ?? 0} recent leads</p></div></div>
           {params.created && <div className="success-banner">Lead created and added to this organization’s pipeline.</div>}{params.updated && <div className="success-banner">Lead stage updated.</div>}{params.converted && <div className="success-banner">Lead converted to a client and won deal. <a href={`/workspace/clients/${params.converted}?organization=${membership.organization_id}`}>Open client</a></div>}

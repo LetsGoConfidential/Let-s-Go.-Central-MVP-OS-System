@@ -75,6 +75,7 @@ export type Database = {
       create_organization: { Args: { org_name: string; org_slug: string }; Returns: string };
       create_client_with_contact: { Args: { target_org: string; client_name: string; client_industry?: string | null; client_website?: string | null; client_monthly_value?: number; contact_first_name?: string | null; contact_last_name?: string | null; contact_email?: string | null; contact_phone?: string | null }; Returns: string };
       sales_summary: { Args: { target_org: string }; Returns: { open_lead_count: number; pipeline_value: number; proposal_count: number }[] };
+      sales_my_summary: { Args: { target_org: string }; Returns: { open_lead_count: number; pipeline_value: number; proposal_count: number }[] };
       finance_summary: { Args: { target_org: string }; Returns: { currency: string; monthly_revenue: number; receivables: number; monthly_expenses: number; estimated_profit: number }[] };
       finance_monthly_trend: { Args: { target_org: string; month_count?: number }; Returns: { currency: string; month_start: string; revenue: number; expenses: number; net_cash: number }[] };
       receivables_aging: { Args: { target_org: string }; Returns: { currency: string; bucket: string; invoice_count: number; amount: number }[] };

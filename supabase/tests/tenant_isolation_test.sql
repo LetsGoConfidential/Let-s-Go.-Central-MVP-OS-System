@@ -1,6 +1,6 @@
 begin;
 
-select plan(298);
+select plan(300);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -89,6 +89,9 @@ insert into public.leads (id, organization_id, company_name, contact_name, email
 values
   ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', 'RLS fixture converted lead', 'Meera Shah', 'meera@example.test', 'won', 25000),
   ('30000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', 'RLS fixture tenant B lead', 'Ravi Tenant', 'ravi@example.test', 'qualified', 10000);
+
+insert into public.leads (id, organization_id, company_name, stage, estimated_value, owner_id)
+values ('30000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000001', 'RLS fixture owned employee lead', 'qualified', 12000, '10000000-0000-4000-8000-000000000002');
 
 insert into public.deals (organization_id, lead_id, client_id, name, stage, value)
 values ('20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000002', 'RLS fixture tenant B deal', 'qualified', 10000);
@@ -641,8 +644,19 @@ select results_eq(
 
 select results_eq(
   $$select company_name::text from public.leads where company_name like 'RLS fixture%' order by company_name$$,
-  $$values ('RLS fixture converted lead'::text)$$,
-  'Read-only member can read Tenant A leads but not Tenant B leads'
+  $$values ('RLS fixture owned employee lead'::text)$$,
+  'Read-only member can read only owned leads inside Tenant A'
+);
+
+select throws_ok(
+  $$select * from public.sales_summary('20000000-0000-4000-8000-000000000001')$$,
+  '42501', 'Workspace permission required',
+  'Read-only member cannot read organization-wide sales summary'
+);
+select results_eq(
+  $$select * from public.sales_my_summary('20000000-0000-4000-8000-000000000001')$$,
+  $$values (1::bigint, 12000::numeric, 0::bigint)$$,
+  'Read-only member sales summary aggregates only their own lead records'
 );
 
 select results_eq(
@@ -653,8 +667,8 @@ select results_eq(
 
 select results_eq(
   $$select name::text from public.deals where name like 'RLS fixture%' order by name$$,
-  $$values ('RLS fixture converted lead — New business'::text)$$,
-  'Read-only member can read Tenant A deals but not Tenant B deals'
+  $$select null::text where false$$,
+  'Read-only member cannot read a deal owned by a coworker or another tenant'
 );
 
 select throws_ok(

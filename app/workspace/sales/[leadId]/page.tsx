@@ -5,7 +5,7 @@ import { dateInputValue } from "@/lib/dates";
 import { convertWonLead, updateLeadNextAction, updateLeadProfile } from "../actions";
 import { Modal } from "@/app/ui/Modal";
 
-type Membership = { organization_id: string; role: string; organizations: { name: string; currency: string; timezone: string } | { name: string; currency: string; timezone: string }[] | null };
+type Membership = { organization_id: string; role: string; department: string | null; organizations: { name: string; currency: string; timezone: string } | { name: string; currency: string; timezone: string }[] | null };
 const stageLabels: Record<string, string> = { new: "New", qualified: "Qualified", proposal: "Proposal", negotiation: "Negotiation", won: "Won", lost: "Lost" };
 
 export default async function LeadDetailPage({ params, searchParams }: { params: Promise<{ leadId: string }>; searchParams: Promise<{ organization?: string; error?: string; saved?: string }> }) {
@@ -13,16 +13,18 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
+  const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,department,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
   const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;
-  const [{ data: lead }, { data: canWrite }] = await Promise.all([
-    supabase.from("leads").select("id,company_name,contact_name,email,phone,source,stage,estimated_value,probability,next_action,next_action_at,converted_client_id,owner_id,created_at,updated_at").eq("id", leadId).eq("organization_id", organizationId).maybeSingle(),
-    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" }),
-  ]);
+  const { data: canWrite } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" });
+  const isSalesDepartment = Boolean(membership.department?.toLowerCase().includes("sales"));
+  if (!canWrite && !isSalesDepartment) redirect(`/workspace?organization=${organizationId}`);
+  let leadQuery = supabase.from("leads").select("id,company_name,contact_name,email,phone,source,stage,estimated_value,probability,next_action,next_action_at,converted_client_id,owner_id,created_at,updated_at").eq("id", leadId).eq("organization_id", organizationId);
+  if (!canWrite) leadQuery = leadQuery.eq("owner_id", user.id);
+  const { data: lead } = await leadQuery.maybeSingle();
   if (!lead) redirect(`/workspace/sales?organization=${organizationId}`);
   const { data: deals } = await supabase.from("deals").select("id,name,stage,value,expected_close_date,created_at").eq("organization_id", organizationId).eq("lead_id", leadId).order("created_at", { ascending: false });
   const currency = organization?.currency || "INR";
