@@ -2,8 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
 export async function completeInvitation(formData: FormData) {
+  if (!isSupabaseConfigured()) redirect("/login?error=configuration");
   const organizationId = String(formData.get("organization_id") ?? "");
   const password = String(formData.get("password") ?? "");
   const confirmation = String(formData.get("confirm_password") ?? "");

@@ -1,11 +1,13 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { completeInvitation } from "./actions";
 
 export default async function CompleteInvitationPage({ searchParams }: { searchParams: Promise<{ organization?: string; error?: string }> }) {
   const params = await searchParams;
   if (!params.organization || !/^[0-9a-f-]{36}$/i.test(params.organization)) redirect("/login");
+  if (!isSupabaseConfigured()) redirect("/login?error=configuration");
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user?.email) redirect("/login");

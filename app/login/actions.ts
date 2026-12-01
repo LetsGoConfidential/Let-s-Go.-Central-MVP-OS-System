@@ -25,26 +25,30 @@ export async function requestPasswordReset(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) redirect("/login?reset=sent");
   if (!isSupabaseConfigured()) redirect("/login?error=configuration");
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const siteUrl = configuredSiteUrl || (process.env.NODE_ENV === "development" ? "http://localhost:3000" : "");
+  let origin = "";
+  try {
+    const parsedSiteUrl = new URL(siteUrl);
+    if ((parsedSiteUrl.protocol === "https:" || parsedSiteUrl.protocol === "http:") && !parsedSiteUrl.username && !parsedSiteUrl.password) {
+      origin = parsedSiteUrl.origin;
+    }
+  } catch {
+    // Keep invalid deployment configuration out of the Auth request.
+  }
+  if (!origin) redirect("/login?error=site-configuration");
+
+  let resetFailed = false;
   try {
     const supabase = await createClient();
-    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-    const siteUrl = configuredSiteUrl || (process.env.NODE_ENV === "development" ? "http://localhost:3000" : "");
-    let origin: string;
-    try {
-      const parsedSiteUrl = new URL(siteUrl);
-      if (!(parsedSiteUrl.protocol === "https:" || parsedSiteUrl.protocol === "http:") || parsedSiteUrl.username || parsedSiteUrl.password) throw new Error("Invalid site origin");
-      origin = parsedSiteUrl.origin;
-    } catch {
-      redirect("/login?error=site-configuration");
-    }
-    if (!origin) redirect("/login?error=site-configuration");
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       redirectTo: `${origin}/auth/callback?next=${encodeURIComponent("/auth/reset-password")}`,
     });
-    if (error) redirect("/login?error=auth-unavailable");
+    resetFailed = Boolean(error);
   } catch {
-    redirect("/login?error=auth-unavailable");
+    resetFailed = true;
   }
+  if (resetFailed) redirect("/login?error=auth-unavailable");
   // Keep the response identical whether or not the email belongs to an account.
   redirect("/login?reset=sent");
 }
