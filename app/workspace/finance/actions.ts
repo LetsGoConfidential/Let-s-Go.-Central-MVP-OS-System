@@ -292,7 +292,7 @@ export async function transitionQuotation(formData: FormData) {
   });
   if (error) fail(organizationId, "save");
   revalidatePath("/workspace/finance");
-  redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&updated=quotation`);
+  redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&updated=quotation_${decision}`);
 }
 
 export async function convertQuotationToInvoice(formData: FormData) {
