@@ -1,6 +1,6 @@
 begin;
 
-select plan(300);
+select plan(306);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -10,7 +10,8 @@ insert into auth.users (
   ('10000000-0000-4000-8000-000000000002', 'authenticated', 'authenticated', 'rls-member@example.test', '', now(), '{}', '{}', now(), now()),
   ('10000000-0000-4000-8000-000000000003', 'authenticated', 'authenticated', 'rls-manager@example.test', '', now(), '{}', '{}', now(), now()),
   ('10000000-0000-4000-8000-000000000004', 'authenticated', 'authenticated', 'rls-tenant-b-member@example.test', '', now(), '{}', '{}', now(), now()),
-  ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-employee@example.test', '', now(), '{}', '{}', now(), now());
+  ('10000000-0000-4000-8000-000000000005', 'authenticated', 'authenticated', 'rls-employee@example.test', '', now(), '{}', '{}', now(), now()),
+  ('10000000-0000-4000-8000-000000000006', 'authenticated', 'authenticated', 'rls-sales@example.test', '', now(), '{}', '{}', now(), now());
 
 insert into public.organizations (id, name, slug)
 values
@@ -23,7 +24,17 @@ values
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'member', 'active', now()),
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', 'manager', 'active', now()),
   ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004', 'owner', 'active', now()),
-  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', 'member', 'active', now());
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', 'member', 'active', now()),
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000006', 'member', 'active', now());
+
+update public.org_members set department = 'Sales'
+where organization_id = '20000000-0000-4000-8000-000000000001' and user_id = '10000000-0000-4000-8000-000000000006';
+
+insert into public.roles (id, organization_id, name, permissions)
+values ('21000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000001', 'RLS Sales representative', '{"sales.manage_own":true}');
+
+insert into public.role_assignments (organization_id, user_id, role_id)
+values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000006', '21000000-0000-4000-8000-000000000006');
 
 insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, reason)
 values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Annual', '2026-12-10', '2026-12-11', 'RLS private leave fixture');
@@ -659,6 +670,40 @@ select results_eq(
   'Read-only member sales summary aggregates only their own lead records'
 );
 
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select results_eq(
+  $$select permissions->>'sales.manage_own' from public.roles where id = public.save_custom_role('20000000-0000-4000-8000-000000000001', 'RLS Sales permission editor check', '{"sales.manage_own":true}'::jsonb)$$,
+  $$values ('true'::text)$$,
+  'Owner can grant assigned-lead access in the custom role editor'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000006';
+select results_eq(
+  $$insert into public.leads (id, organization_id, company_name, stage, owner_id) values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'RLS sales-owned lead', 'new', '10000000-0000-4000-8000-000000000006') returning company_name::text$$,
+  $$values ('RLS sales-owned lead'::text)$$,
+  'Sales role can create a lead assigned to itself'
+);
+select results_eq(
+  $$select company_name::text from public.leads where company_name like 'RLS sales-%' order by company_name$$,
+  $$values ('RLS sales-owned lead'::text)$$,
+  'Sales role can read its own lead'
+);
+select results_eq(
+  $$update public.leads set stage = 'qualified' where id = '30000000-0000-4000-8000-000000000004' returning stage::text$$,
+  $$values ('qualified'::text)$$,
+  'Sales role can update its own lead stage'
+);
+select results_eq(
+  $$with changed as (update public.leads set stage = 'lost' where id = '30000000-0000-4000-8000-000000000003' returning id) select count(*)::integer from changed$$,
+  $$values (0::integer)$$,
+  'Sales role cannot update a coworker-owned lead'
+);
+select throws_ok(
+  $$update public.leads set owner_id = '10000000-0000-4000-8000-000000000001' where id = '30000000-0000-4000-8000-000000000004'$$,
+  '42501', null,
+  'Sales role cannot reassign lead ownership directly'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 select results_eq(
   $$select id::text from public.profiles where id in ('10000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004') order by id$$,
   $$values ('10000000-0000-4000-8000-000000000002'::text)$$,

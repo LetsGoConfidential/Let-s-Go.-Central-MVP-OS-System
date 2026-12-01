@@ -26,11 +26,11 @@ export async function createLead(formData: FormData) {
     redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   }
 
-  const { data: canWrite } = await supabase.rpc("has_org_permission", {
-    target_org: organizationId,
-    permission_key: "workspace.write",
-  });
-  if (!canWrite) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+  const [{ data: canWrite }, { data: canManageOwn }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" }),
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "sales.manage_own" }),
+  ]);
+  if (!canWrite && !canManageOwn) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
 
   const { error } = await supabase.from("leads").insert({
     organization_id: organizationId,
@@ -63,11 +63,11 @@ export async function updateLeadStage(formData: FormData) {
     redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   }
 
-  const { data: canWrite } = await supabase.rpc("has_org_permission", {
-    target_org: organizationId,
-    permission_key: "workspace.write",
-  });
-  if (!canWrite) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+  const [{ data: canWrite }, { data: canManageOwn }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" }),
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "sales.manage_own" }),
+  ]);
+  if (!canWrite && !canManageOwn) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
 
   const { data, error } = await supabase.from("leads").update({ stage }).eq("id", leadId).eq("organization_id", organizationId).is("converted_client_id", null).select("id").maybeSingle();
   if (error || !data) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=save`);
@@ -103,8 +103,11 @@ export async function updateLeadNextAction(formData: FormData) {
   const nextAction = String(formData.get("next_action") ?? "").trim();
   const dueDate = String(formData.get("due_date") ?? "").trim();
   if (!organizationId || !leadId || nextAction.length > 180) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid`);
-  const { data: canWrite } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" });
-  if (!canWrite) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+  const [{ data: canWrite }, { data: canManageOwn }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" }),
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "sales.manage_own" }),
+  ]);
+  if (!canWrite && !canManageOwn) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
   let dueAt: string | null = null;
   if (dueDate) {
     try {
@@ -140,8 +143,11 @@ export async function updateLeadProfile(formData: FormData) {
   if (!organizationId || !leadId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || phone.length > 40 || source.length > 100 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99 || !Number.isInteger(probability) || probability < 0 || probability > 100) {
     redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=invalid-profile`);
   }
-  const { data: canWrite } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" });
-  if (!canWrite) redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+  const [{ data: canWrite }, { data: canManageOwn }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "workspace.write" }),
+    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "sales.manage_own" }),
+  ]);
+  if (!canWrite && !canManageOwn) redirect(`/workspace/sales/${encodeURIComponent(leadId)}?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
   const { data, error } = await supabase.from("leads").update({
     company_name: companyName,
     contact_name: contactName || null,
