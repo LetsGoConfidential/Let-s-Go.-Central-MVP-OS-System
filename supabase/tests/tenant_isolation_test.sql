@@ -678,7 +678,7 @@ select results_eq(
 );
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000006';
 select results_eq(
-  $$insert into public.leads (id, organization_id, company_name, stage, owner_id) values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'RLS sales-owned lead', 'new', '10000000-0000-4000-8000-000000000006') returning company_name::text$$,
+  $$insert into public.leads (id, organization_id, company_name, stage, owner_id, next_action, next_action_at) values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'RLS sales-owned lead', 'new', '10000000-0000-4000-8000-000000000006', 'Send the tailored proposal', '2026-12-03T03:30:00Z') returning company_name::text$$,
   $$values ('RLS sales-owned lead'::text)$$,
   'Sales role can create a lead assigned to itself'
 );

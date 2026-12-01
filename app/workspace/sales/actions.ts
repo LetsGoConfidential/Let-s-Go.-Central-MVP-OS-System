@@ -4,9 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isOneOf } from "@/lib/validation";
+import { dateAtNineInZoneToIso } from "@/lib/dates";
 
 const leadStages = ["new", "qualified", "proposal", "negotiation", "won", "lost"] as const;
-import { dateAtNineInZoneToIso } from "@/lib/dates";
 
 export async function createLead(formData: FormData) {
   const supabase = await createClient();
@@ -20,9 +20,11 @@ export async function createLead(formData: FormData) {
   const phone = String(formData.get("phone") ?? "").trim();
   const source = String(formData.get("source") ?? "").trim();
   const estimatedValue = Number(formData.get("estimated_value") ?? 0);
+  const nextAction = String(formData.get("next_action") ?? "").trim();
+  const dueDate = String(formData.get("due_date") ?? "").trim();
 
   const emailIsValid = !email || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
-  if (!organizationId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || phone.length > 40 || source.length > 100 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99) {
+  if (!organizationId || companyName.length < 2 || companyName.length > 140 || contactName.length > 140 || phone.length > 40 || source.length > 100 || nextAction.length > 180 || !emailIsValid || !Number.isFinite(estimatedValue) || estimatedValue < 0 || estimatedValue > 999999999999.99) {
     redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   }
 
@@ -31,6 +33,16 @@ export async function createLead(formData: FormData) {
     supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "sales.manage_own" }),
   ]);
   if (!canWrite && !canManageOwn) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=forbidden`);
+
+  let nextActionAt: string | null = null;
+  if (dueDate) {
+    const { data: organization } = await supabase.from("organizations").select("timezone").eq("id", organizationId).maybeSingle();
+    try {
+      nextActionAt = dateAtNineInZoneToIso(dueDate, organization?.timezone ?? "UTC");
+    } catch {
+      redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=invalid-date`);
+    }
+  }
 
   const { error } = await supabase.from("leads").insert({
     organization_id: organizationId,
@@ -43,6 +55,8 @@ export async function createLead(formData: FormData) {
     estimated_value: estimatedValue,
     owner_id: user.id,
     probability: 10,
+    next_action: nextAction || null,
+    next_action_at: nextActionAt,
   });
   if (error) redirect(`/workspace/sales?organization=${encodeURIComponent(organizationId)}&error=save`);
 
