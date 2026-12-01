@@ -27,7 +27,7 @@ jobs:
           version: v2.stable
 
       - name: Start local Supabase
-        run: supabase start
+        run: supabase start --exclude realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Apply all migrations and seed fixtures
         run: supabase db reset

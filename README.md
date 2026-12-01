@@ -36,7 +36,7 @@ All six local accounts use password `CentralDemo!2026`. Sign in at `http://local
 
 Run `pnpm preflight` before starting local services to check required environment values, migration ordering, Node.js, Supabase CLI, and Docker. It reports variable names and setup status only; it never prints secret values. Slack and AI values remain optional unless you enable those integrations.
 
-To run the PostgreSQL row-level-security checks locally, start Supabase and run `pnpm db:test`. GitHub Actions runs the database migrations, seed, and pgTAP suite on pushes to `main` and pull requests targeting `main`.
+To run the PostgreSQL row-level-security checks locally, start Supabase and run `pnpm db:test`. GitHub Actions runs the database migrations, seed, and pgTAP suite on pushes to `main` and pull requests targeting `main`; CI excludes unused local services to reduce image downloads.
 
 After applying migrations, refresh the checked-in database type snapshot with `pnpm db:types`. This command uses the Supabase CLI and the local database schema; run it after each schema change and review the generated diff before committing.
 
