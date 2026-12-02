@@ -2,7 +2,17 @@
 
 ## MVP outcome
 
-Let’s Go Digitals can use one secure workspace to manage a lead from first contact through a client engagement, plan delivery work, coordinate content and tasks, track invoices and expenses, and see the business state on a founder dashboard. A second organization can be created without changing code, and cross-tenant access is blocked in PostgreSQL.
+Let’s Go Digitals can use one secure workspace to manage a lead from first contact through a client engagement, plan delivery work, coordinate content and tasks, track invoices and expenses, and see the business state on a founder dashboard. A second organization can be created without changing code, and cross-tenant access is blocked by Supabase Row Level Security (RLS).
+
+## Current data and deployment boundary — 2026-12-02
+
+- The configured Supabase project `xgxmiadvoebmxlfejfci` is the product's only hosted data service. Runtime database, Auth, and private file operations use Supabase APIs and services; the app does not connect to a separately hosted database.
+- Supabase's managed database engine is PostgreSQL. `SUPABASE_DB_URL` is a private connection endpoint for that same Supabase project, used by the Supabase CLI for migration operations; it does not identify or create a second database.
+- GitHub Actions uses a disposable local Supabase stack to replay migrations and run pgTAP. It is test infrastructure and contains no customer data.
+- The hosted Supabase schema is recorded through migration 075. The hosted project currently has no organizations, memberships, or Auth users, so the first founder/customer workspace has not been provisioned.
+- `.env.local` contains the public Supabase URL and publishable key, but no `SUPABASE_DB_URL` or `SUPABASE_SERVICE_ROLE_KEY`. Hosted migrations were applied through the Supabase integration. Local CLI migration preview, founder/Auth user provisioning, invitations, and live sign-in checks need the corresponding private credentials and configured Auth email delivery.
+
+The dated verification history below is retained as a chronological record; the current hosted state is summarized above and in the [product review guide](product-review-guide.md).
 
 ## Phase 0 — foundation (started)
 
