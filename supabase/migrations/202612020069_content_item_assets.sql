@@ -62,6 +62,8 @@ grant execute on function public.can_manage_content_assets(uuid, uuid) to authen
 
 create policy content_item_assets_read on public.content_item_assets for select to authenticated
   using (
+    public.is_org_member(content_item_assets.organization_id)
+    and
     exists (
       select 1 from public.content_items item
       where item.organization_id = content_item_assets.organization_id
@@ -85,6 +87,7 @@ create policy content_assets_read on storage.objects for select to authenticated
       select 1 from public.content_item_assets asset
       where asset.storage_path = name and asset.organization_id::text = (storage.foldername(name))[1]
         and asset.content_item_id::text = (storage.foldername(name))[2]
+        and public.is_org_member(asset.organization_id)
     )
   );
 create policy content_assets_insert on storage.objects for insert to authenticated
