@@ -12,16 +12,16 @@ Let’s Go Central is an agency operating system for sales, client management, p
 
 ## Get started
 
-1. Install Node.js 20.9 or newer and the Supabase CLI.
+1. Install Node.js 20.9 or newer and a Docker-compatible runtime for local Supabase services.
 2. Run `pnpm install`.
 3. Copy `.env.example` to `.env.local` and add the Supabase project URL and publishable key.
-4. Run `pnpm dlx supabase start` for local services.
-5. Run `pnpm dlx supabase db reset` to apply all migrations and insert the Let’s Go Digitals starter tenant.
+4. Run `pnpm exec supabase start` for local services.
+5. Run `pnpm exec supabase db reset` to apply all migrations and insert the Let’s Go Digitals starter tenant.
 6. Run `pnpm dev` and open `http://localhost:3000`. If Supabase values are missing, the login page stays in preview mode and disables sign-in instead of throwing a server error.
 
 ### Local role demo logins
 
-After starting local Supabase and resetting the database, copy the **local** API URL and `service_role` key shown by `pnpm dlx supabase status` into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Then run `pnpm demo:seed`. The seeder refuses non-local Supabase hosts and creates these accounts in the seeded Let’s Go Digitals workspace:
+After starting local Supabase and resetting the database, copy the **local** API URL and `service_role` key shown by `pnpm exec supabase status` into `.env.local` as `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Then run `pnpm demo:seed`. The seeder refuses non-local Supabase hosts and creates these accounts in the seeded Let’s Go Digitals workspace:
 
 | Login ID | Demo view |
 | --- | --- |
@@ -34,11 +34,17 @@ After starting local Supabase and resetting the database, copy the **local** API
 
 All six local accounts use password `CentralDemo!2026`. Sign in at `http://localhost:3000/login`. These are synthetic local fixtures, not deployable customer credentials. Do not copy them into hosted Supabase. The employee can change the status and add progress notes only on tasks assigned to them; they cannot edit task details, reassign work, manage finance, or access HR controls. Department labels still do not isolate all records from other members of the same organization.
 
-Run `pnpm preflight` before starting local services to check required environment values, migration ordering, Node.js, Supabase CLI, and Docker. It reports variable names and setup status only; it never prints secret values. Slack and AI values remain optional unless you enable those integrations.
+Run `pnpm preflight` to check required environment values, migration ordering, Node.js, and the project-installed Supabase CLI. It reports variable names and setup status only; it never prints secret values. Docker is only needed for the local stack and local pgTAP tests. Slack and AI values remain optional unless you enable those integrations.
+
+### Connect this checkout to the hosted Supabase project
+
+The project URL and publishable key are safe for the browser, but they cannot apply database migrations. Add the private Postgres connection URI from **Supabase Dashboard → Connect → Direct connection** to the ignored `.env.local` file as `SUPABASE_DB_URL`. Use the session pooler URI if the network cannot reach the direct IPv6 endpoint. Keep the URI server-side and do not paste it into chat or commit it.
+
+The repository includes the official Supabase CLI. Run `pnpm db:push:remote` to preview pending migrations. The command checks that the database URI belongs to the configured Supabase project and prints only migration output, not the URI. To apply migrations after reviewing the preview, run `pnpm db:push:remote -- --apply`. This applies migrations only; it does not run the development seed. Docker is not needed to push to a hosted database. For local migrations and pgTAP tests, install a Docker-compatible runtime and use `pnpm exec supabase start` followed by `pnpm db:test`.
 
 To run the PostgreSQL row-level-security checks locally, start Supabase and run `pnpm db:test`. GitHub Actions runs the database migrations, seed, and pgTAP suite on pushes to `main` and pull requests targeting `main`; CI excludes unused local services to reduce image downloads.
 
-After applying migrations, refresh the checked-in database type snapshot with `pnpm db:types`. This command uses the Supabase CLI and the local database schema; run it after each schema change and review the generated diff before committing.
+After applying migrations locally, refresh the checked-in database type snapshot with `pnpm db:types`. This command uses the Supabase CLI and the local database schema; run it after each schema change and review the generated diff before committing.
 
 The root route (`/`) is a Figma-inspired illustrative preview. After configuring Supabase and linking the founder account to the seeded tenant (or creating a workspace through `/workspace` onboarding), the dashboard shows live organization-scoped counts and audit activity. The workspace picker only lists active memberships. Never expose a service-role key in the browser.
 

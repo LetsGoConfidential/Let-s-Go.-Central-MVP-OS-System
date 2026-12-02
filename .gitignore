@@ -1,6 +1,8 @@
 node_modules/
 .next/
+*.tsbuildinfo
 .env*
 !.env.example
 coverage/
 supabase/.temp/
+.supabase-home/

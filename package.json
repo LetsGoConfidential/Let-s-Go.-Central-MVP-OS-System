@@ -9,9 +9,10 @@
     "start": "next start",
     "lint": "eslint .",
     "preflight": "node scripts/preflight.mjs",
+    "db:push:remote": "node scripts/db-push-remote.mjs",
     "demo:seed": "node scripts/seed-demo-users.mjs",
-    "db:types": "supabase gen types typescript --local --schema public > lib/supabase/database.types.ts",
-    "db:test": "supabase test db"
+    "db:types": "pnpm exec supabase gen types typescript --local --schema public > lib/supabase/database.types.ts",
+    "db:test": "pnpm exec supabase test db"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.3.6",
+    "supabase": "^3.4.0",
     "typescript": "^5.9.0"
   }
 }

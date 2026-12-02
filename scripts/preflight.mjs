@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 
 const root = process.cwd();
 const envPath = resolve(root, ".env.local");
@@ -8,6 +8,7 @@ const required = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "NEXT_PUBLIC_SITE_URL",
+  "SUPABASE_DB_URL",
   "SUPABASE_SERVICE_ROLE_KEY",
   "AUTOMATION_WORKER_SECRET",
 ];
@@ -28,9 +29,9 @@ function parseEnv(source) {
   }
 }
 
-function report(label, ok, detail) {
+function report(label, ok, detail, requiredCheck = true) {
   console.log(`${ok ? "PASS" : "BLOCK"}  ${label}${detail ? ` — ${detail}` : ""}`);
-  if (!ok) failures++;
+  if (!ok && requiredCheck) failures++;
 }
 
 function usable(name) {
@@ -51,9 +52,9 @@ function validUrl(name) {
   }
 }
 
-function commandAvailable(command, args) {
-  const executable = process.platform === "win32" ? `${command}.exe` : command;
-  const result = spawnSync(executable, args, { cwd: root, stdio: "ignore" });
+function commandAvailable(command, args, extraEnv = {}) {
+  const executable = process.platform === "win32" && !extname(command) ? `${command}.exe` : command;
+  const result = spawnSync(executable, args, { cwd: root, env: { ...process.env, ...extraEnv }, stdio: "ignore" });
   return !result.error && result.status === 0;
 }
 
@@ -63,9 +64,23 @@ console.log("Let’s Go Central setup preflight (secret values are never printed
 report(".env.local exists", existsSync(envPath), existsSync(envPath) ? "loaded locally" : "copy .env.example to .env.local");
 
 for (const name of required) {
-  const valid = name.endsWith("_URL") ? validUrl(name) : usable(name);
+  const valid = name === "SUPABASE_DB_URL" ? validDatabaseUrl() : name.endsWith("_URL") ? validUrl(name) : usable(name);
   const note = valid ? "configured" : "missing, blank, or still a placeholder";
   report(`${name}`, valid, note);
+}
+
+function validDatabaseUrl() {
+  if (!usable("SUPABASE_DB_URL") || !validUrl("NEXT_PUBLIC_SUPABASE_URL")) return false;
+  try {
+    const database = new URL(values.get("SUPABASE_DB_URL"));
+    const projectRef = new URL(values.get("NEXT_PUBLIC_SUPABASE_URL")).hostname.split(".")[0];
+    if (!["postgres:", "postgresql:"].includes(database.protocol)) return false;
+    const user = decodeURIComponent(database.username);
+    return database.hostname.toLowerCase() === `db.${projectRef}.supabase.co`
+      || (database.hostname.toLowerCase().endsWith("pooler.supabase.com") && user.endsWith(`.${projectRef}`));
+  } catch {
+    return false;
+  }
 }
 
 const workerSecret = values.get("AUTOMATION_WORKER_SECRET") ?? "";
@@ -96,12 +111,14 @@ const sequential = migrationNumbers.length > 0 && migrationNumbers.every((value,
 report("database migrations", sequential, sequential ? `${migrations.length} ordered files found` : `expected a continuous sequence starting at 0001, found ${migrations.length} files`);
 report("tenant isolation pgTAP suite", existsSync(resolve(root, "supabase", "tests", "tenant_isolation_test.sql")), "cross-tenant and read-only role checks");
 const packageJson = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-report("database test command", packageJson.scripts?.["db:test"] === "supabase test db", "pnpm db:test");
+report("database test command", packageJson.scripts?.["db:test"] === "pnpm exec supabase test db", "pnpm db:test");
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
 report("Node.js version", nodeMajor >= 20, `${process.versions.node} (20 or newer required)`);
-report("Supabase CLI", commandAvailable("supabase", ["--version"]), "install the CLI to apply and regenerate the local schema snapshot");
-report("Docker", commandAvailable("docker", ["info"]), "required for local Supabase services");
+const supabaseHome = resolve(root, ".supabase-home");
+report("Supabase CLI", commandAvailable(process.execPath, [resolve(root, "node_modules", "supabase", "dist", "supabase.js"), "--version"], { SUPABASE_HOME: supabaseHome }), "required to preview and apply hosted migrations");
+const dockerAvailable = commandAvailable("docker", ["info"]);
+console.log(`${dockerAvailable ? "PASS" : "INFO"}  Docker-compatible runtime${dockerAvailable ? " — available" : " — needed only for the local stack and local pgTAP tests"}`);
 
-console.log(failures ? `\n${failures} setup blocker(s) found.` : "\nPreflight passed. Continue with local Supabase reset and auth setup.");
+console.log(failures ? `\n${failures} setup blocker(s) found.` : "\nPreflight passed. Continue with hosted migration preview or local Supabase setup.");
 process.exitCode = failures ? 1 : 0;
