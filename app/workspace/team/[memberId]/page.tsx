@@ -1,7 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock3, ShieldCheck, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { saveEmployeeKpiGoal, saveTeamPerformanceReview } from "../actions";
+import { getTeamKpiTemplates } from "@/lib/team-kpi-templates";
+import { saveTeamPerformanceReview } from "../actions";
+import KpiGoalForm from "../KpiGoalForm";
 import KpiProgressEditor from "../KpiProgressEditor";
 
 type Membership = { organization_id: string; role: string; organizations: { name: string; timezone: string; currency: string } | { name: string; timezone: string; currency: string }[] | null };
@@ -95,20 +97,7 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   const selectedMonth = validMonth(query.month) ?? currentMonth(org.timezone);
   const reviewForMonth = (reviews ?? []).find((review) => review.period_start === `${selectedMonth}-01`);
   const name = profile?.full_name || "Team member";
-  const departmentKey = (member.department ?? "").toLowerCase();
-  const departmentKpiSuggestions = departmentKey.includes("sales")
-    ? ["Qualified follow-ups completed", "Qualified leads added", "Deals won"]
-    : departmentKey.includes("human resource") || departmentKey === "hr"
-      ? ["Employee requests resolved", "Attendance corrections processed", "Employee records reviewed"]
-      : departmentKey.includes("production") || departmentKey.includes("editor")
-        ? ["Videos edited and approved", "Revisions cleared", "Production deliverables on time"]
-        : departmentKey.includes("graphic") || departmentKey.includes("design")
-          ? ["Design assets approved", "Design revisions cleared", "On-time creative handoffs"]
-          : departmentKey.includes("concept") || departmentKey.includes("creative")
-            ? ["Concepts approved", "Client briefs completed", "Scripts delivered"]
-            : departmentKey.includes("manager")
-              ? ["Milestones completed", "Blockers resolved", "On-time team handoffs"]
-              : ["Deliverables approved", "Work items completed", "On-time handoffs"];
+  const departmentKpiTemplates = getTeamKpiTemplates(member.department);
   const target = `/workspace/team/${memberId}?organization=${organizationId}`;
   const errorMessage = query.error === "review-forbidden" ? "Your role cannot access private performance reviews." : query.error === "review-invalid" ? "Check the review month, member, and 1–5 ratings." : query.error === "review-save" ? "The review could not be saved. Please retry." : query.error === "kpi-forbidden" ? "Your role cannot manage employee KPI goals." : query.error === "kpi-invalid" ? "Check the goal, target, member, and date range." : query.error === "kpi-update-invalid" ? "Add a valid progress amount and at least 8 characters of evidence." : query.error === "kpi-update-save" ? "The progress update could not be saved. Please retry." : query.error === "kpi-save" ? "The KPI goal could not be saved. Please retry." : query.error ? "The team member details could not be saved." : null;
   const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: org.timezone }).format(new Date(value)) : "No due date";
@@ -121,18 +110,8 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   <section className="card leads-card kpi-scorecard">
     <div className="leads-heading"><div><h2>{member.department ? `${member.department} KPI scorecard` : "Employee KPI scorecard"}</h2><p>Department targets with measurable work outcomes · performance tracking never changes pay or access automatically</p></div><ShieldCheck size={16}/></div>
     {canManage && <>
-      <form action={saveEmployeeKpiGoal} className="kpi-goal-form">
-        <input type="hidden" name="organization_id" value={organizationId}/><input type="hidden" name="member_id" value={memberId}/>
-        <label>Goal name<input name="title" list="department-kpi-suggestions" required minLength={2} maxLength={120} placeholder={member.department ? `Metric for ${member.department}` : "Name the department metric"}/><datalist id="department-kpi-suggestions">{departmentKpiSuggestions.map((suggestion) => <option key={suggestion} value={suggestion}/>)}</datalist></label>
-        <label>Measured by<select name="metric_key" defaultValue={departmentKey.includes("sales") ? "leads_won" : "tasks_completed"}><option value="tasks_completed">Tasks completed (automatic)</option><option value="tasks_on_time">On-time delivery rate (automatic)</option>{departmentKey.includes("sales") && <option value="leads_won">Won leads owned (automatic)</option>}<option value="custom">Department metric (manager tracked)</option></select></label>
-        <label>Unit<select name="unit" defaultValue="count"><option value="count">Count</option><option value="percent">Percent</option><option value="currency">Currency</option></select></label>
-        <label>Target<input name="target" type="number" min="0.01" max="1000000000" step="0.01" required defaultValue="10"/></label>
-        <small className="data-note">Manager-tracked goals start at zero. Record progress below with an evidence note.</small>
-        <label>From<input name="period_start" type="date" required defaultValue={`${selectedMonth}-01`}/></label>
-        <label>To<input name="period_end" type="date" required defaultValue={`${selectedMonth}-${new Date(Date.UTC(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)), 0)).getUTCDate().toString().padStart(2,"0")}`}/></label>
-        <button className="primary-button" type="submit">Save KPI goal</button>
-      </form>
-      <p className="performance-privacy-note">{!member.department ? "Assign a department in Team to see department-specific KPI guidance." : `Suggested ${member.department} measures: ${departmentKpiSuggestions.join(" · ")}. HR and compensation decisions require human review.`}</p>
+      <KpiGoalForm organizationId={organizationId} memberId={memberId} periodStart={`${selectedMonth}-01`} periodEnd={`${selectedMonth}-${new Date(Date.UTC(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)), 0)).getUTCDate().toString().padStart(2,"0")}`} templates={departmentKpiTemplates} currency={orgCurrency}/>
+      <p className="performance-privacy-note">{!member.department ? "Assign a department in Team to see department-specific KPI templates." : `Templates for ${member.department}: ${departmentKpiTemplates.map((template) => template.title).join(" · ")}. HR and compensation decisions require human review.`}</p>
     </>}
     {kpiGoals?.length ? <div className="kpi-goal-grid">{kpiGoals.map((goal) => {
       const actual = kpiActuals.get(goal.id) ?? 0;
