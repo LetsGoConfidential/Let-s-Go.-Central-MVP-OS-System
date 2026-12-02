@@ -1,6 +1,6 @@
 begin;
 
-select plan(382);
+select plan(392);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1656,6 +1656,45 @@ select is(
   'Compensation audit entry does not expose salary amounts'
 );
 
+select set_config('test.compensation_proposal', public.propose_employee_compensation(
+  '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003',
+  date_trunc('month', current_date + interval '3 months')::date, 45000, 2500, 1500,
+  'INR', 'Approved annual increment proposal'
+)::text, true);
+select is((select status from public.compensation_proposals where id = current_setting('test.compensation_proposal')::uuid),
+  'pending', 'Founder can create a pending compensation proposal');
+select is((select count(*)::integer from public.employee_compensation where member_id = '10000000-0000-4000-8000-000000000003'),
+  1, 'A pending proposal does not change employee compensation');
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select is((select count(*)::integer from public.compensation_proposals where id = current_setting('test.compensation_proposal')::uuid),
+  1, 'Employee can see their own compensation proposal');
+select throws_ok(
+  $$select public.decide_compensation_proposal('20000000-0000-4000-8000-000000000001', current_setting('test.compensation_proposal')::uuid, 'approve')$$,
+  '42501', 'Payroll permission required to decide compensation proposals',
+  'Employee without payroll permission cannot decide a compensation proposal'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select throws_ok(
+  $$select public.decide_compensation_proposal('20000000-0000-4000-8000-000000000001', current_setting('test.compensation_proposal')::uuid, 'approve')$$,
+  '42501', 'A different payroll-authorized reviewer must decide this proposal',
+  'Proposal author cannot approve their own compensation proposal'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select throws_ok(
+  $$select public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', current_date + 90, 45000, 2500, 1500, 'INR', 'HR direct bypass attempt')$$,
+  '42501', 'Only the organization owner can directly override compensation',
+  'Payroll HR cannot bypass the second-person approval workflow'
+);
+select is(public.decide_compensation_proposal('20000000-0000-4000-8000-000000000001', current_setting('test.compensation_proposal')::uuid, 'approve'),
+  true, 'A separate payroll-authorized reviewer can approve the proposal');
+select results_eq(
+  $$select p.status, p.decided_by::text, c.monthly_base::numeric from public.compensation_proposals p join public.employee_compensation c on c.organization_id = p.organization_id and c.member_id = p.member_id and c.effective_from = p.effective_from where p.id = current_setting('test.compensation_proposal')::uuid$$,
+  $$values ('approved'::text, '10000000-0000-4000-8000-000000000002'::text, 45000::numeric)$$,
+  'Approved proposal applies the pay change and records the reviewer'
+);
+select is((select changes ? 'monthly_base' from public.audit_logs where entity_type = 'compensation_proposals' and entity_id = current_setting('test.compensation_proposal') and action = 'approve'),
+  false, 'Compensation proposal audit trail does not expose pay amounts');
+
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
 select results_eq(
@@ -1680,8 +1719,8 @@ select results_eq(
 
 select throws_ok(
   $$select public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003', current_date + 30, 42000, 0, 0, 'INR', 'Unauthorized change')$$,
-  '42501', 'Not authorized to manage payroll compensation',
-  'Manager cannot change compensation without payroll permission'
+  '42501', 'Only the organization owner can directly override compensation',
+  'Manager cannot bypass compensation proposal approval'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
@@ -1827,6 +1866,12 @@ select throws_ok(
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+
+select results_eq(
+  $$select count(*)::bigint from public.compensation_proposals where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$,
+  'Other tenant member cannot read compensation proposals'
+);
 
 select results_eq(
   $$select count(*)::bigint from public.employee_compensation where organization_id = '20000000-0000-4000-8000-000000000001'$$,

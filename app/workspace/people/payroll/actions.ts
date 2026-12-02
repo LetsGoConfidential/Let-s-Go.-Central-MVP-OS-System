@@ -14,7 +14,7 @@ function payrollRunUrl(organizationId: string, result: string, runId?: string) {
   return `/workspace/people/payroll?${query.toString()}`;
 }
 
-export async function saveCompensation(formData: FormData) {
+export async function proposeCompensation(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const memberId = String(formData.get("member_id") ?? "");
   const effectiveFrom = String(formData.get("effective_from") ?? "");
@@ -32,7 +32,7 @@ export async function saveCompensation(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { error } = await supabase.rpc("set_employee_compensation", {
+  const { error } = await supabase.rpc("propose_employee_compensation", {
     target_org: organizationId,
     target_member: memberId,
     target_effective_from: effectiveFrom,
@@ -42,10 +42,29 @@ export async function saveCompensation(formData: FormData) {
     target_currency: currency,
     target_reason: reason,
   });
-  if (error) redirect(payrollUrl(organizationId, error.code === "42501" ? "forbidden" : "save-failed"));
+  if (error) redirect(payrollUrl(organizationId, error.code === "42501" ? "forbidden" : error.code === "23505" ? "proposal-pending" : "save-failed"));
   revalidatePath("/workspace/people/payroll");
   revalidatePath("/workspace/people");
-  redirect(payrollUrl(organizationId, "saved"));
+  redirect(payrollUrl(organizationId, "proposal-created"));
+}
+
+export async function decideCompensationProposal(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const proposalId = String(formData.get("proposal_id") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+  if (!organizationId || !proposalId || !["approve", "reject"].includes(decision)) redirect(payrollUrl(organizationId, "invalid"));
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { error } = await supabase.rpc("decide_compensation_proposal", {
+    target_org: organizationId,
+    target_proposal: proposalId,
+    decision,
+  });
+  if (error) redirect(payrollUrl(organizationId, error.code === "42501" ? "approval-forbidden" : "approval-failed"));
+  revalidatePath("/workspace/people/payroll");
+  revalidatePath("/workspace/people");
+  redirect(payrollUrl(organizationId, decision === "approve" ? "proposal-approved" : "proposal-rejected"));
 }
 
 export async function createPayrollRun(formData: FormData) {
