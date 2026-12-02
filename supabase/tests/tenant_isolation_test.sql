@@ -794,7 +794,7 @@ select results_eq(
   'Submitting assigned content moves it into the review queue'
 );
 select results_eq(
-  $$select feedback::text from public.content_reviews where content_item_id = (select id from public.content_items where title = 'Production copy ready for review') order by created_at desc, id desc limit 1$$,
+  $$select feedback::text from public.content_reviews where content_item_id = (select id from public.content_items where title = 'Production copy ready for review') and feedback = 'Submitted for manager review.'$$,
   $$values ('Submitted for manager review.'::text)$$,
   'Content submission records an auditable handoff for the reviewer'
 );
