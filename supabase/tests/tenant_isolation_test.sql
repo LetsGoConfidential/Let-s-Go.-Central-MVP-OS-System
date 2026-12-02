@@ -2150,10 +2150,12 @@ select results_eq($$select seller_details_snapshot ->> 'account_number', buyer_d
 select ok(not exists (select 1 from public.audit_logs where entity_type = 'invoices'
   and entity_id = current_setting('test.billing_invoice_id') and changes::text like '%TEST-ACCOUNT-009%'),
   'Generic invoice audit payload excludes private bank account snapshots');
+set local role postgres;
 select throws_ok($$update public.invoices set status = 'sent',
   seller_details_snapshot = jsonb_set(seller_details_snapshot, '{account_number}', '"CHANGED"')
   where id = current_setting('test.billing_invoice_id')::uuid$$,
   '22023', 'Issued document billing details cannot be changed', 'Issuing a document cannot replace its captured billing details');
+set local role authenticated;
 select set_config('test.billing_quote_id', public.create_quotation_document_from_template(
   '20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS-BILLING-QUOTE-001', 'INR', 0,
   current_date, current_date + 14, '[{"description":"Quoted service","quantity":1,"unit":"unit","unit_price":100}]'::jsonb,
