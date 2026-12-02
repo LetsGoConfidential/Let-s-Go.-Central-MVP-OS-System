@@ -25,7 +25,7 @@ create index organization_kpi_templates_active_department_idx
 
 revoke all on public.organization_kpi_templates from anon, authenticated;
 grant select on public.organization_kpi_templates to authenticated;
-grant insert (organization_id, department, title, definition, source, unit, default_target, created_by, updated_by)
+grant insert (id, organization_id, department, title, definition, source, unit, default_target, created_by, updated_by)
   on public.organization_kpi_templates to authenticated;
 grant update (department, title, definition, source, unit, default_target, active, updated_by)
   on public.organization_kpi_templates to authenticated;
