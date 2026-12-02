@@ -7,7 +7,8 @@ extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
 [db]
-port = 54322
+port = 55432
+shadow_port = 55430
 major_version = 15
 
 [studio]
