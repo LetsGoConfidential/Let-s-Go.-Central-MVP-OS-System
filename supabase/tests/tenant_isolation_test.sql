@@ -1,6 +1,6 @@
 begin;
 
-select plan(348);
+select plan(355);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1015,6 +1015,44 @@ select ok(exists (
   select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
     and entity_type = 'organization_holidays' and entity_id = current_setting('test.holiday_id') and action = 'update'
 ), 'Holiday calendar changes are audited');
+
+select throws_ok(
+  $$insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, duration, half_day_part) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Sick', '2026-12-14', '2026-12-15', 'half_day', 'morning')$$,
+  '23514', null, 'Half-day leave must cover a single date'
+);
+select throws_ok(
+  $$insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, duration) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Sick', '2026-12-14', '2026-12-14', 'half_day')$$,
+  '23514', null, 'Half-day leave must specify morning or afternoon'
+);
+select results_eq(
+  $$insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, duration, half_day_part, reason) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Sick', '2026-12-14', '2026-12-14', 'half_day', 'morning', 'RLS half-day fixture') returning duration || ':' || half_day_part$$,
+  $$values ('half_day:morning'::text)$$,
+  'Employee can submit a valid morning half-day request'
+);
+select results_eq(
+  $$select public.set_leave_balance('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 2026, 'Sick', 0.5, 0)$$,
+  $$values (true)$$,
+  'HR can allocate exactly half a day of sick leave'
+);
+select results_eq(
+  $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS half-day fixture'), 'approved')$$,
+  $$values (true)$$,
+  'Half-day approval deducts one half day from the allocation'
+);
+select ok(exists (
+  select 1 from public.audit_logs
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'leave_requests'
+    and changes -> 'after' ->> 'duration' = 'half_day'
+    and changes -> 'after' ->> 'half_day_part' = 'morning'
+), 'Half-day details are retained in the leave request audit trail');
+insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, reason)
+values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Sick', '2026-12-15', '2026-12-15', 'RLS over-balance full-day fixture');
+select throws_ok(
+  $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS over-balance full-day fixture'), 'approved')$$,
+  '22023', 'Insufficient leave balance for the requested dates',
+  'A full day cannot be approved after the half-day balance is consumed'
+);
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 
