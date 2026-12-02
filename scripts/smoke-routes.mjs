@@ -61,20 +61,60 @@ async function checkProtectedRedirect(path) {
   console.log(`PASS ${path} redirects unauthenticated visitors to /login`);
 }
 
+async function checkInvalidAuthCallback() {
+  const response = await request("/auth/callback");
+  assert.equal(response.status, 307, "an auth callback without a code should redirect safely");
+  const location = response.headers.get("location");
+  assert.ok(location, "an invalid callback should provide a sign-in redirect");
+  const destination = new URL(location, baseUrl);
+  assert.equal(destination.pathname, "/login");
+  assert.equal(destination.searchParams.get("error"), "auth-callback");
+  console.log("PASS /auth/callback rejects a missing code without a server error");
+}
+
 try {
   await waitForServer();
 
   await checkPublicPage("/login", "Welcome back");
   await checkPublicPage("/register", "Join your team");
   await checkPublicPage("/auth/invitation-error", "Invitation not available");
+  await checkInvalidAuthCallback();
 
   for (const path of [
     "/workspace",
+    "/workspace/people",
     "/workspace/attendance",
+    "/workspace/leave",
     "/workspace/people/payroll",
-    "/workspace/people/payroll/export?organization=00000000-0000-4000-8000-000000000001&run=00000000-0000-4000-8000-000000000002",
+    "/workspace/people/payroll/statements/00000000-0000-4000-8000-000000000002",
+    "/workspace/people/documents",
+    "/workspace/team",
+    "/workspace/team/roles",
+    "/workspace/team/00000000-0000-4000-8000-000000000002",
     "/workspace/sales",
+    "/workspace/sales/00000000-0000-4000-8000-000000000002",
+    "/workspace/clients",
+    "/workspace/clients/00000000-0000-4000-8000-000000000002",
+    "/workspace/projects",
+    "/workspace/projects/00000000-0000-4000-8000-000000000002",
+    "/workspace/tasks",
+    "/workspace/tasks/00000000-0000-4000-8000-000000000002",
+    "/workspace/content",
+    "/workspace/content/00000000-0000-4000-8000-000000000002",
     "/workspace/finance",
+    "/workspace/finance/templates",
+    "/workspace/finance/billing-settings",
+    "/workspace/finance/invoices/00000000-0000-4000-8000-000000000002",
+    "/workspace/finance/quotations/00000000-0000-4000-8000-000000000002",
+    "/workspace/reports",
+    "/workspace/integrations",
+    "/workspace/automations",
+    "/workspace/ai",
+    "/workspace/files",
+    "/workspace/documents",
+    "/workspace/audit",
+    "/workspace/settings",
+    "/workspace/people/payroll/export?organization=00000000-0000-4000-8000-000000000001&run=00000000-0000-4000-8000-000000000002",
   ]) {
     await checkProtectedRedirect(path);
   }
