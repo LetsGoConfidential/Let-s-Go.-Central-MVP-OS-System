@@ -1,6 +1,6 @@
 begin;
 
-select plan(358);
+select plan(368);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -2311,6 +2311,46 @@ select results_eq($$select seller_details_snapshot ->> 'account_number', buyer_d
   from public.invoices where id = current_setting('test.billing_converted_invoice_id')::uuid$$,
   $$values ('TEST-ACCOUNT-009'::text, '24CLIENT1234F1Z5'::text)$$,
   'Quote conversion preserves the original party snapshots');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+set local request.jwt.claim.role = 'authenticated';
+select results_eq($$select public.save_leave_accrual_policy(
+  '20000000-0000-4000-8000-000000000001', 2026, 'Annual', 12, 'monthly', '2026-01-01', true)$$,
+  $$values (true)$$, 'HR can save a tenant-scoped monthly leave accrual policy');
+select ok(not has_function_privilege('authenticated', 'public.process_leave_accruals(date,integer)', 'EXECUTE'),
+  'Authenticated users cannot run the leave accrual worker');
+set local role postgres;
+set local request.jwt.claim.role = 'service_role';
+select results_eq($$select public.process_leave_accruals('2026-04-01', 500)$$,
+  $$values (12)$$, 'Service worker posts three completed monthly periods for four active tenant employees');
+select results_eq($$select accrued_days::numeric from public.leave_balances
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and member_id = '10000000-0000-4000-8000-000000000001' and leave_year = 2026 and leave_type = 'Annual'$$,
+  $$values (3::numeric)$$, 'Monthly accrual is reflected in the employee leave balance');
+select results_eq($$select count(*)::integer from public.leave_accrual_events
+  where organization_id = '20000000-0000-4000-8000-000000000001' and leave_year = 2026 and leave_type = 'Annual'$$,
+  $$values (12)$$, 'Each active employee and completed accrual period has one event');
+select results_eq($$select public.process_leave_accruals('2026-04-01', 500)$$,
+  $$values (0)$$, 'Retrying the same accrual worker window creates no duplicate events or balance');
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+set local request.jwt.claim.role = 'authenticated';
+select results_eq($$select count(*)::integer from public.leave_accrual_events
+  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (3)$$, 'Employee can read only their own leave accrual event history');
+select results_eq($$select count(*)::integer from public.leave_balances
+  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (1)$$, 'Employee can read only their own accrued leave balance');
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+set local request.jwt.claim.role = 'authenticated';
+set local role postgres;
+select throws_ok($$select public.save_leave_accrual_policy(
+  '20000000-0000-4000-8000-000000000001', 2026, 'Annual', 15, 'monthly', '2026-01-01', true)$$,
+  '22023', 'Accrual policy terms are locked after the first accrual; only pause or resume is allowed',
+  'HR cannot retroactively change terms after accrual has posted');
+select results_eq($$select public.save_leave_accrual_policy(
+  '20000000-0000-4000-8000-000000000001', 2026, 'Annual', 12, 'monthly', '2026-01-01', false)$$,
+  $$values (true)$$, 'HR can pause an accrued policy without changing its locked terms');
 
 select * from finish();
 rollback;

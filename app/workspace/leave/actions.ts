@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 function leaveUrl(org: string, state: string) {
-  const query = ["requested", "approved", "rejected", "cancelled", "balanceSaved", "holidaySaved", "holidayDeactivated"].includes(state)
+  const query = ["requested", "approved", "rejected", "cancelled", "balanceSaved", "accrualSaved", "holidaySaved", "holidayDeactivated"].includes(state)
     ? `${state}=1`
     : `error=${encodeURIComponent(state)}`;
   return `/workspace/leave?organization=${encodeURIComponent(org)}&${query}`;
@@ -73,6 +73,40 @@ export async function setLeaveBalance(formData: FormData) {
   if (error) redirect(leaveUrl(organizationId, "balance-failed"));
   revalidatePath("/workspace/leave");
   redirect(leaveUrl(organizationId, "balanceSaved"));
+}
+
+export async function saveLeaveAccrualPolicy(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const year = Number(formData.get("leave_year"));
+  const leaveType = String(formData.get("leave_type") ?? "");
+  const annualEntitlement = Number(formData.get("annual_entitlement"));
+  const frequency = String(formData.get("frequency") ?? "");
+  const effectiveFrom = String(formData.get("effective_from") ?? "");
+  const active = formData.get("active") === "on";
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  if (!organizationId || !Number.isInteger(year) || !["Annual", "Sick", "Personal"].includes(leaveType)
+    || !Number.isFinite(annualEntitlement) || annualEntitlement < 0 || annualEntitlement > 366
+    || !Number.isInteger(annualEntitlement * 2) || (active && annualEntitlement === 0)
+    || !["monthly", "annual"].includes(frequency) || !validDate(effectiveFrom) || !effectiveFrom.startsWith(`${year}-`)) {
+    redirect(leaveUrl(organizationId, "invalid"));
+  }
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: permitted } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "hr.leave.manage" });
+  if (!permitted) redirect(leaveUrl(organizationId, "forbidden"));
+  const { error } = await supabase.rpc("save_leave_accrual_policy", {
+    target_org: organizationId,
+    target_year: year,
+    target_leave_type: leaveType as "Annual" | "Sick" | "Personal",
+    target_annual_entitlement: annualEntitlement,
+    target_frequency: frequency as "monthly" | "annual",
+    target_effective_from: effectiveFrom,
+    target_active: active,
+  });
+  if (error) redirect(leaveUrl(organizationId, error.message.includes("locked after the first accrual") ? "accrual-locked" : "accrual-failed"));
+  revalidatePath("/workspace/leave");
+  redirect(leaveUrl(organizationId, "accrualSaved"));
 }
 
 export async function requestLeave(formData: FormData) {

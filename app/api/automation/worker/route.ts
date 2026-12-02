@@ -22,7 +22,9 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const { data, error } = await admin.rpc("process_automation_jobs", { batch_size: 20 });
     if (error) return NextResponse.json({ error: "Worker failed" }, { status: 500, headers: { "Cache-Control": "no-store" } });
-    return NextResponse.json({ processed: data ?? 0 }, { headers: { "Cache-Control": "no-store" } });
+    const { data: accrued, error: accrualError } = await admin.rpc("process_leave_accruals", { batch_size: 500 });
+    if (accrualError) return NextResponse.json({ error: "Worker failed" }, { status: 500, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ processed: data ?? 0, leave_accruals: accrued ?? 0 }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "Worker is not configured" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
