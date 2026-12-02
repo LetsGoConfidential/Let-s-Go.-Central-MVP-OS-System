@@ -5,10 +5,42 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 function leaveUrl(org: string, state: string) {
-  const query = ["requested", "approved", "rejected", "balanceSaved"].includes(state)
+  const query = ["requested", "approved", "rejected", "balanceSaved", "holidaySaved", "holidayDeactivated"].includes(state)
     ? `${state}=1`
     : `error=${encodeURIComponent(state)}`;
   return `/workspace/leave?organization=${encodeURIComponent(org)}&${query}`;
+}
+
+export async function saveOrganizationHoliday(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const date = String(formData.get("holiday_date") ?? "");
+  const title = String(formData.get("title") ?? "").trim();
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+  if (!organizationId || !validDate(date) || title.length < 2 || title.length > 120) redirect(leaveUrl(organizationId, "invalid"));
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: permitted } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "hr.leave.manage" });
+  if (!permitted) redirect(leaveUrl(organizationId, "forbidden"));
+  const { error } = await supabase.rpc("save_organization_holiday", { target_org: organizationId, target_date: date, target_title: title });
+  if (error) redirect(leaveUrl(organizationId, "holiday-failed"));
+  revalidatePath("/workspace/leave");
+  redirect(leaveUrl(organizationId, "holidaySaved"));
+}
+
+export async function deactivateOrganizationHoliday(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const holidayId = String(formData.get("holiday_id") ?? "");
+  if (!organizationId || !/^[0-9a-f-]{36}$/i.test(holidayId)) redirect(leaveUrl(organizationId, "invalid"));
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: permitted } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "hr.leave.manage" });
+  if (!permitted) redirect(leaveUrl(organizationId, "forbidden"));
+  const { data: changed, error } = await supabase.rpc("deactivate_organization_holiday", { target_org: organizationId, holiday_id: holidayId });
+  if (error || !changed) redirect(leaveUrl(organizationId, "holiday-failed"));
+  revalidatePath("/workspace/leave");
+  redirect(leaveUrl(organizationId, "holidayDeactivated"));
 }
 
 export async function setLeaveBalance(formData: FormData) {

@@ -1,6 +1,6 @@
 begin;
 
-select plan(339);
+select plan(346);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -936,6 +936,47 @@ select results_eq(
   $$values (true)$$,
   'Owner can create and assign an HR leave-review permission to a custom role'
 );
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select set_config('test.holiday_id', public.save_organization_holiday('20000000-0000-4000-8000-000000000001', '2026-12-25', 'Christmas')::text, true);
+select isnt(current_setting('test.holiday_id'), '', 'HR can add an organization holiday through the audited RPC');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq(
+  $$select count(*)::bigint from public.organization_holidays where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (1::bigint)$$,
+  'Employee can read active holidays for their own organization'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select results_eq(
+  $$select count(*)::bigint from public.organization_holidays where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$,
+  'Different-tenant owner cannot read another organization holiday calendar'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select throws_ok(
+  $$select public.save_organization_holiday('20000000-0000-4000-8000-000000000001', '2026-12-26', 'Boxing Day')$$,
+  '42501', 'Not authorized to manage organization holidays',
+  'Manager without hr.leave.manage cannot add a holiday through the privileged RPC'
+);
+select throws_ok(
+  $$insert into public.organization_holidays (organization_id, holiday_date, title, created_by) values ('20000000-0000-4000-8000-000000000001', '2026-12-26', 'Boxing Day', '10000000-0000-4000-8000-000000000003')$$,
+  '42501', null,
+  'Manager cannot bypass the holiday permission through direct table writes'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select results_eq(
+  $$select public.deactivate_organization_holiday('20000000-0000-4000-8000-000000000001', current_setting('test.holiday_id')::uuid)$$,
+  $$values (true)$$,
+  'HR can remove a date from the active holiday calendar without deleting its audit history'
+);
+select ok(exists (
+  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'organization_holidays' and entity_id = current_setting('test.holiday_id') and action = 'update'
+), 'Holiday calendar changes are audited');
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
