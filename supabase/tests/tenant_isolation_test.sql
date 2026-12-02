@@ -1,6 +1,6 @@
 begin;
 
-select plan(398);
+select plan(407);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1454,6 +1454,46 @@ select throws_ok(
   'Employee cannot update a task across tenant boundaries'
 );
 
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+
+select is(
+  public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 15),
+  15,
+  'Owner can configure an organization attendance grace period'
+);
+
+select is(
+  (select late_grace_minutes::integer from public.attendance_policies where organization_id = '20000000-0000-4000-8000-000000000001'),
+  15,
+  'Attendance policy is stored per organization'
+);
+
+select throws_ok(
+  $$select public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 181)$$,
+  '22023', 'Invalid attendance grace period',
+  'Attendance grace period is bounded to 180 minutes'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+
+select throws_ok(
+  $$select public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 5)$$,
+  '42501', 'Not authorized to manage attendance policy',
+  'Employee without HR attendance permission cannot change the grace period'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+
+select ok(
+  public.save_employee_shift_schedule(
+    '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002',
+    extract(dow from (now() at time zone (select timezone from public.organizations where id = '20000000-0000-4000-8000-000000000001'))::date)::integer,
+    '00:00', '23:59', 0,
+    (now() at time zone (select timezone from public.organizations where id = '20000000-0000-4000-8000-000000000001'))::date
+  ) is not null,
+  'Attendance snapshot test has a current organization-local work shift'
+);
+
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 
 select throws_ok(
@@ -1468,6 +1508,23 @@ select is(
   (public.record_attendance('20000000-0000-4000-8000-000000000001', 'check_in')).member_id,
   '10000000-0000-4000-8000-000000000002'::uuid,
   'Employee can check in for their own attendance'
+);
+
+select is(
+  (public.record_attendance('20000000-0000-4000-8000-000000000001', 'check_in')).scheduled_start_at,
+  '00:00'::time,
+  'Check-in snapshots the scheduled start for its organization-local weekday'
+);
+
+select is(
+  (public.record_attendance('20000000-0000-4000-8000-000000000001', 'check_in')).late_grace_minutes_at_checkin::integer,
+  15,
+  'Check-in snapshots the organization grace period'
+);
+
+select ok(
+  (public.record_attendance('20000000-0000-4000-8000-000000000001', 'check_in')).late_minutes >= 0,
+  'Check-in stores a nonnegative lateness value beyond grace'
 );
 
 select is(
@@ -1493,6 +1550,12 @@ select is(
   public.has_org_permission('20000000-0000-4000-8000-000000000001', 'hr.attendance.manage'),
   false,
   'Manager without the HR attendance permission cannot review team attendance'
+);
+
+select throws_ok(
+  $$select public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 20)$$,
+  '42501', 'Not authorized to manage attendance policy',
+  'Manager without HR attendance permission cannot change the grace period'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';

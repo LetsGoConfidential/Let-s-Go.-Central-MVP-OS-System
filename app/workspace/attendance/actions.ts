@@ -123,3 +123,22 @@ export async function saveEmployeeWeeklyShiftSchedule(formData: FormData) {
   revalidatePath("/workspace/attendance");
   redirect(`${url}&shiftSaved=1`);
 }
+
+export async function saveAttendancePolicy(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const lateGraceMinutes = Number(formData.get("late_grace_minutes"));
+  const url = `/workspace/attendance?organization=${encodeURIComponent(organizationId)}`;
+  if (!organizationId || !Number.isInteger(lateGraceMinutes) || lateGraceMinutes < 0 || lateGraceMinutes > 180) {
+    redirect(`${url}&error=policy-invalid`);
+  }
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { error } = await supabase.rpc("save_attendance_policy", {
+    target_org: organizationId,
+    target_late_grace_minutes: lateGraceMinutes,
+  });
+  if (error) redirect(`${url}&error=${error.code === "42501" ? "forbidden" : "policy"}`);
+  revalidatePath("/workspace/attendance");
+  redirect(`${url}&policySaved=1`);
+}

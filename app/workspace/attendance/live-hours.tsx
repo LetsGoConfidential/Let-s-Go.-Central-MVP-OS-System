@@ -31,6 +31,9 @@ type AttendanceDurationRow = {
   checkOut: string;
   checked_in_at: string | null;
   checked_out_at: string | null;
+  scheduled_start_at: string | null;
+  late_grace_minutes_at_checkin: number | null;
+  late_minutes: number | null;
 };
 
 export function LiveHoursTable({ rows, showEmployee }: { rows: AttendanceDurationRow[]; showEmployee: boolean }) {
@@ -50,6 +53,7 @@ export function LiveHoursTable({ rows, showEmployee }: { rows: AttendanceDuratio
         {showEmployee && <td>{row.employee}</td>}
         <td>{row.workDate}</td><td>{row.checkIn}</td><td>{row.checkOut}</td>
         <td>{duration === null ? "—" : formatDuration(duration)}{row.checked_in_at && !row.checked_out_at && <span className="live-label"> · live</span>}</td>
+        <td>{row.scheduled_start_at === null ? "—" : row.late_minutes && row.late_minutes > 0 ? `${row.late_minutes} min late` : "On time / within grace"}</td>
       </tr>;
     })}
   </tbody>;
