@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+
+const port = 3175;
+const baseUrl = `http://127.0.0.1:${port}`;
+const server = spawn(
+  process.execPath,
+  ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)],
+  { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+);
+
+let serverOutput = "";
+for (const stream of [server.stdout, server.stderr]) {
+  stream.setEncoding("utf8");
+  stream.on("data", (chunk) => {
+    serverOutput = `${serverOutput}${chunk}`.slice(-8000);
+  });
+}
+
+async function request(path) {
+  return fetch(new URL(path, baseUrl), {
+    redirect: "manual",
+    signal: AbortSignal.timeout(8_000),
+  });
+}
+
+async function waitForServer() {
+  let lastError;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (server.exitCode !== null) {
+      throw new Error(`Next.js exited before becoming ready.\n${serverOutput}`);
+    }
+    try {
+      const response = await request("/login");
+      if (response.status === 200) return;
+      lastError = new Error(`/login returned ${response.status} during startup`);
+    } catch (error) {
+      lastError = error;
+    }
+    await delay(250);
+  }
+  throw new Error(`Next.js did not become ready: ${lastError?.message ?? "unknown error"}\n${serverOutput}`);
+}
+
+async function checkPublicPage(path, expectedText) {
+  const response = await request(path);
+  assert.equal(response.status, 200, `${path} should render successfully`);
+  const html = await response.text();
+  assert.ok(html.includes(expectedText), `${path} should contain ${JSON.stringify(expectedText)}`);
+  assert.ok(!html.includes("Application error:"), `${path} should not render a server error`);
+  console.log(`PASS ${path} returns 200 with expected page content`);
+}
+
+async function checkProtectedRedirect(path) {
+  const response = await request(path);
+  assert.equal(response.status, 307, `${path} should redirect unauthenticated visitors`);
+  const location = response.headers.get("location");
+  assert.ok(location, `${path} should provide a sign-in redirect`);
+  assert.equal(new URL(location, baseUrl).pathname, "/login", `${path} should redirect to sign-in`);
+  console.log(`PASS ${path} redirects unauthenticated visitors to /login`);
+}
+
+try {
+  await waitForServer();
+
+  await checkPublicPage("/login", "Welcome back");
+  await checkPublicPage("/register", "Join your team");
+  await checkPublicPage("/auth/invitation-error", "Invitation not available");
+
+  for (const path of [
+    "/workspace",
+    "/workspace/attendance",
+    "/workspace/people/payroll",
+    "/workspace/sales",
+    "/workspace/finance",
+  ]) {
+    await checkProtectedRedirect(path);
+  }
+} catch (error) {
+  console.error(error);
+  if (serverOutput) console.error(serverOutput);
+  process.exitCode = 1;
+} finally {
+  server.kill("SIGTERM");
+  await Promise.race([
+    new Promise((resolve) => server.once("exit", resolve)),
+    delay(3_000),
+  ]);
+  if (server.exitCode === null) server.kill("SIGKILL");
+}

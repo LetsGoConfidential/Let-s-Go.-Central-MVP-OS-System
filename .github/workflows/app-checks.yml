@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:9
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
       NEXT_PUBLIC_SITE_URL: http://localhost:3000
     steps:
@@ -48,3 +48,6 @@ jobs:
 
       - name: Build production app
         run: pnpm build
+
+      - name: Smoke test public and protected routes
+        run: node scripts/smoke-routes.mjs
