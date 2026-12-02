@@ -19,6 +19,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;
   const timezone = organization?.timezone || "Asia/Kolkata";
   const { data: canExport } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "organization.manage" });
+  if (!canExport) redirect(`/workspace?organization=${encodeURIComponent(organizationId)}`);
 
   let query = supabase.from("audit_logs").select("id,actor_id,action,entity_type,entity_id,changes,created_at").eq("organization_id", organizationId).order("created_at", { ascending: false }).limit(100);
   if (params.action) query = query.eq("action", params.action);

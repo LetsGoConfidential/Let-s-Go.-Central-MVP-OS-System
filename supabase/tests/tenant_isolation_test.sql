@@ -1,6 +1,6 @@
 begin;
 
-select plan(422);
+select plan(423);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -548,6 +548,14 @@ select results_eq(
   $$values ('40000000-0000-4000-8000-000000000001'::text)$$,
   'Tenant A owner can read audit history only for Tenant A clients'
 );
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select results_eq(
+  $$select entity_id::text from public.audit_logs where entity_type = 'clients' and entity_id = '40000000-0000-4000-8000-000000000001'$$,
+  $$select null::text where false$$,
+  'Regular organization member cannot read sensitive audit history'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 
 select throws_ok(
   $$insert into public.audit_logs (organization_id, action, entity_type) values ('20000000-0000-4000-8000-000000000001', 'forged', 'clients') returning id$$,

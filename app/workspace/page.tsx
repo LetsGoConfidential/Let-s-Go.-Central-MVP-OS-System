@@ -35,7 +35,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   }
 
   const orgId = activeMembership.organization_id;
-  const [{ data: canManageFinance }, { data: canWrite }, { data: canManageOwnSales }, { data: canUpdateOwnTasks }, { data: canManageTeam }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }] = await Promise.all([
+  const [{ data: canManageFinance }, { data: canWrite }, { data: canManageOwnSales }, { data: canUpdateOwnTasks }, { data: canManageTeam }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }, { data: canManageOrganization }] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "finance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "workspace.write" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "sales.manage_own" }),
@@ -44,6 +44,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.leave.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.payroll.manage" }),
+    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "organization.manage" }),
   ]);
   const selfOnly = !canWrite && canUpdateOwnTasks;
   const canSeeWorkspaceOverview = Boolean(canWrite);
@@ -63,9 +64,11 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", orgId).neq("status", "done").lt("due_at", requestNowIso),
     supabase.from("content_items").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "review"),
     supabase.from("projects").select("id", { count: "exact", head: true }).eq("organization_id", orgId).in("status", ["in_progress", "internal_review", "client_review"]).lte("due_date", projectRiskDate),
-    supabase.from("audit_logs").select("id, action, entity_type, entity_id, created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).limit(5),
   ]) : null;
-  const [clients, openLeads, projects, openTasks, overdueTasks, reviewContent, riskProjects, audit] = workspaceData ?? [];
+  const [clients, openLeads, projects, openTasks, overdueTasks, reviewContent, riskProjects] = workspaceData ?? [];
+  const audit = canManageOrganization
+    ? await supabase.from("audit_logs").select("id, action, entity_type, entity_id, created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).limit(5)
+    : { data: null };
   const personalData = selfOnly ? await Promise.all([
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("assignee_id", user.id).neq("status", "done"),
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("assignee_id", user.id).neq("status", "done").lt("due_at", requestNowIso),
@@ -136,8 +139,8 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
           <div className="attention-item"><span className="status-dot rose"/><div><b>{riskProjects?.count ?? 0} projects due within 48 hours</b><small>Active delivery work close to its due date</small></div></div>
         </div></section>}
         {canSeeWorkspaceOverview && <section className="lower-grid live-lower-grid">
-          <article className="card activity-card live-card"><div className="card-heading"><div><h2>Recent activity</h2><p>Latest changes recorded in this workspace</p></div><a className="finance-action-button" href={`/workspace/audit?organization=${orgId}`}>View audit history</a></div>
-            {audit?.data?.length ? <div className="activity-list">{audit.data.map((event) => <div className="activity-item" key={event.id}><div className="avatar avatar-blue">LG</div><div className="activity-copy"><p><b>{event.action}</b> · {event.entity_type.replaceAll("_", " ")}{event.entity_id ? ` #${event.entity_id.slice(0, 8)}` : ""}</p><small>{new Date(event.created_at).toLocaleString()}</small></div></div>)}</div> : <p className="empty-state">No recent activity yet. Changes to clients, leads, projects, tasks, content, and invoices will appear here.</p>}
+          <article className="card activity-card live-card"><div className="card-heading"><div><h2>Recent activity</h2><p>Latest changes recorded in this workspace</p></div>{canManageOrganization && <a className="finance-action-button" href={`/workspace/audit?organization=${orgId}`}>View audit history</a>}</div>
+            {canManageOrganization ? audit?.data?.length ? <div className="activity-list">{audit.data.map((event) => <div className="activity-item" key={event.id}><div className="avatar avatar-blue">LG</div><div className="activity-copy"><p><b>{event.action}</b> · {event.entity_type.replaceAll("_", " ")}{event.entity_id ? ` #${event.entity_id.slice(0, 8)}` : ""}</p><small>{new Date(event.created_at).toLocaleString()}</small></div></div>)}</div> : <p className="empty-state">No recent activity yet. Changes to clients, leads, projects, tasks, content, and invoices will appear here.</p> : <p className="data-note">Workspace audit history is available to owners and administrators.</p>}
           </article>
           <article className="card activity-card live-card"><div className="card-heading"><div><h2>Workspace status</h2><p>Live records, protected by organization membership</p></div></div><div className="workspace-status"><div><span>Organization</span><b>{orgName}</b></div><div><span>Your role</span><b>{activeMembership.role}</b></div><div><span>Data source</span><b>Supabase · PostgreSQL</b></div></div><p className="data-note">Financial totals and reports will appear once invoice payment records and expense entries are connected to the dashboard.</p></article>
         </section>}
