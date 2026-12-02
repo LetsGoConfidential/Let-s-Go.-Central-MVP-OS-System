@@ -167,7 +167,7 @@ export async function updateAssignedContent(formData: FormData) {
     submit_for_review: submitForReview,
   });
   if (error) redirect(`${target}&error=${error.code === "42501" ? "forbidden" : "save"}`);
-  revalidatePath("/workspace"); revalidatePath("/workspace/content"); revalidatePath(target);
+  revalidatePath("/workspace"); revalidatePath("/workspace/content"); revalidatePath(`/workspace/content/${itemId}`);
   redirect(`${target}&${submitForReview ? "submitted=1" : "updated=1"}`);
 }
 
