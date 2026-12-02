@@ -5,8 +5,8 @@ Let’s Go Central is an agency operating system for sales, client management, p
 ## Stack
 
 - Next.js 16 App Router and TypeScript for the web application
-- Supabase Auth and managed PostgreSQL for identity and data
-- PostgreSQL row-level security (RLS) as the tenant isolation boundary
+- Supabase Auth, database, and private file storage as the product data services
+- Supabase Row Level Security (RLS) as the tenant isolation boundary
 - Supabase Storage for client and project files
 - Provider adapters for AI, automation, and external integrations
 
@@ -38,11 +38,11 @@ Run `pnpm preflight` to check required environment values, migration ordering, N
 
 ### Connect this checkout to the hosted Supabase project
 
-The project URL and publishable key are safe for the browser, but they cannot apply database migrations. Add the private Postgres connection URI from **Supabase Dashboard → Connect → Direct connection** to the ignored `.env.local` file as `SUPABASE_DB_URL`. Use the session pooler URI if the network cannot reach the direct IPv6 endpoint. Keep the URI server-side and do not paste it into chat or commit it.
+The project URL and publishable key are safe for the browser, but they cannot apply database migrations. Add the private database connection URI for that same Supabase project from **Supabase Dashboard → Connect → Direct connection** to the ignored `.env.local` file as `SUPABASE_DB_URL`. Supabase manages the underlying database; this connection endpoint does not create a second database service. Use the session pooler URI if the network cannot reach the direct IPv6 endpoint. Keep the URI server-side and do not paste it into chat or commit it.
 
 The repository includes the official Supabase CLI. Run `pnpm db:push:remote` to preview pending migrations. The command checks that the database URI belongs to the configured Supabase project and prints only migration output, not the URI. To apply migrations after reviewing the preview, run `pnpm db:push:remote -- --apply`. This applies migrations only; it does not run the development seed. Docker is not needed to push to a hosted database. For local migrations and pgTAP tests, install a Docker-compatible runtime and use `pnpm exec supabase start` followed by `pnpm db:test`.
 
-To run the PostgreSQL row-level-security checks locally, start Supabase and run `pnpm db:test`. GitHub Actions runs the database migrations, seed, and pgTAP suite on pushes to `main` and pull requests targeting `main`; CI excludes unused local services to reduce image downloads.
+To run the Supabase row-level-security checks locally, start the disposable local Supabase stack and run `pnpm db:test`. GitHub Actions runs the database migrations, seed, and pgTAP suite on pushes to `main` and pull requests targeting `main`; this test stack is isolated and stores no customer data.
 
 After applying migrations locally, refresh the checked-in database type snapshot with `pnpm db:types`. This command uses the Supabase CLI and the local database schema; run it after each schema change and review the generated diff before committing.
 

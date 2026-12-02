@@ -1,6 +1,6 @@
 begin;
 
-select plan(455);
+select plan(456);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -2874,6 +2874,33 @@ select ok(not exists (
     and not a.attisdropped
     and not c.relrowsecurity
 ), 'Every organization-owned public table enforces row-level security');
+
+select ok(not exists (
+  select 1
+  from pg_catalog.pg_constraint constraint_row
+  join pg_catalog.pg_class source_table on source_table.oid = constraint_row.conrelid
+  join pg_catalog.pg_namespace source_ns on source_ns.oid = source_table.relnamespace
+  where constraint_row.contype = 'f'
+    and source_ns.nspname = 'public'
+    and not exists (
+      select 1
+      from pg_catalog.pg_index existing_index
+      join pg_catalog.pg_class index_relation on index_relation.oid = existing_index.indexrelid
+      join pg_catalog.pg_am index_method on index_method.oid = index_relation.relam
+      where existing_index.indrelid = constraint_row.conrelid
+        and existing_index.indisvalid
+        and existing_index.indisready
+        and existing_index.indpred is null
+        and existing_index.indexprs is null
+        and index_method.amname = 'btree'
+        and existing_index.indnkeyatts >= cardinality(constraint_row.conkey)
+        and (
+          select array_agg(index_key.attnum::smallint order by index_key.ordinality)
+          from unnest(existing_index.indkey) with ordinality as index_key(attnum, ordinality)
+          where index_key.ordinality <= cardinality(constraint_row.conkey)
+        ) = constraint_row.conkey
+    )
+), 'Every public foreign key has a valid leading-column btree index');
 
 select * from finish();
 rollback;
