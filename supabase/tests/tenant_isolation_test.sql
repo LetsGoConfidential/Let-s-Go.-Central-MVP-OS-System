@@ -93,10 +93,10 @@ values
   ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'RLS production assigned content A', '10000000-0000-4000-8000-000000000005');
 
 insert into public.content_reviews (organization_id, content_item_id, reviewer_id, decision, feedback)
-select c.organization_id, c.id, '10000000-0000-4000-8000-000000000001', 'comment', 'RLS content review for content owner'
+select c.organization_id, c.id, '10000000-0000-4000-8000-000000000001'::uuid, 'comment', 'RLS content review for content owner'
 from public.content_items c where c.title = 'RLS fixture content A'
 union all
-select c.organization_id, c.id, '10000000-0000-4000-8000-000000000003', 'comment', 'RLS content review for production owner'
+select c.organization_id, c.id, '10000000-0000-4000-8000-000000000003'::uuid, 'comment', 'RLS content review for production owner'
 from public.content_items c where c.title = 'RLS production assigned content A';
 
 insert into public.tasks (id, organization_id, project_id, title)
