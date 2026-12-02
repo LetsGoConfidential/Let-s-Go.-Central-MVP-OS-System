@@ -50,7 +50,9 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const currentShifts = [...scheduleByMemberWeekday.values()];
   const todayWeekday = new Date(`${orgToday}T12:00:00Z`).getUTCDay();
   const myShift = scheduleByMemberWeekday.get(`${user.id}:${todayWeekday}`);
-  const mine = (records ?? []).find((row) => row.member_id === user.id);
+  // The team table is intentionally capped. Use the employee-scoped history for
+  // today's check-in state so a large organization's list cannot hide it.
+  const mine = (mineRecords ?? []).find((row) => row.work_date === orgToday);
   const pendingDayIds = new Set((corrections ?? []).filter((row) => row.status === "pending").map((row) => row.attendance_id));
   const correctionCandidates = (mineRecords ?? []).filter((row) => !pendingDayIds.has(row.id));
   const message = params.recorded ? params.recorded === "check_in" ? "You are checked in for today." : "Your check-out time was recorded."
