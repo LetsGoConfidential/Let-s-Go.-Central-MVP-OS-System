@@ -676,11 +676,18 @@ select results_eq(
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select set_config('test.sales_role_id', public.save_custom_role(
+  '20000000-0000-4000-8000-000000000001',
+  'RLS Sales permission editor check',
+  '{"sales.manage_own":true}'::jsonb
+)::text, true);
+set local role postgres;
 select results_eq(
-  $$select permissions->>'sales.manage_own' from public.roles where id = public.save_custom_role('20000000-0000-4000-8000-000000000001', 'RLS Sales permission editor check', '{"sales.manage_own":true}'::jsonb)$$,
+  $$select permissions->>'sales.manage_own' from public.roles where id = current_setting('test.sales_role_id')::uuid$$,
   $$values ('true'::text)$$,
   'Owner can grant assigned-lead access in the custom role editor'
 );
+set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000006';
 select results_eq(
   $$insert into public.leads (id, organization_id, company_name, stage, owner_id, next_action, next_action_at) values ('30000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000001', 'RLS sales-owned lead', 'new', '10000000-0000-4000-8000-000000000006', 'Send the tailored proposal', '2026-12-03T03:30:00Z') returning company_name::text$$,
@@ -2081,11 +2088,13 @@ select results_eq(
   $$values ('disconnected'::text, null::text, null::text, 0::integer)$$,
   'Disconnect clears the provider identity, granted scopes, and secret reference'
 );
+set local role postgres;
 select results_eq(
   $$select count(*)::bigint from public.integration_secrets where integration_id = '73000000-0000-4000-8000-000000000001'$$,
   $$values (0::bigint)$$,
   'Disconnect deletes the encrypted provider credentials'
 );
+set local role authenticated;
 select ok(exists (
   select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
     and entity_type = 'integrations' and entity_id = '73000000-0000-4000-8000-000000000001' and action = 'update'
