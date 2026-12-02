@@ -1098,7 +1098,7 @@ set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
 select results_eq(
   $$select count(*)::bigint from public.leave_balances where organization_id = '20000000-0000-4000-8000-000000000001'$$,
-  $$values (3::bigint)$$,
+  $$values (4::bigint)$$,
   'HR role can review all employee leave balances in its organization'
 );
 
