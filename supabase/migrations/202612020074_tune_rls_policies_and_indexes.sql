@@ -50,24 +50,24 @@ declare policy_row record;
 begin
   for policy_row in
     select * from (values
-      ('clients', 'public.has_org_permission(organization_id, ''workspace.write'')'),
-      ('contacts', 'public.has_org_permission(organization_id, ''workspace.write'')'),
-      ('content_items', 'public.has_org_permission(organization_id, ''workspace.write'')'),
-      ('deals', 'public.has_org_permission(organization_id, ''workspace.write'')'),
-      ('expenses', 'public.has_org_permission(organization_id, ''finance.manage'')'),
-      ('finance_document_templates', 'public.has_org_permission(organization_id, ''finance.manage'')'),
-      ('invoice_items', 'public.has_org_permission(organization_id, ''finance.manage'')'),
-      ('org_members', 'public.has_org_permission(organization_id, ''organization.manage'')'),
-      ('organizations', 'public.has_org_permission(id, ''organization.manage'')'),
-      ('projects', 'public.has_org_permission(organization_id, ''workspace.write'')'),
-      ('quotation_items', 'public.has_org_permission(organization_id, ''finance.manage'')'),
-      ('quotations', 'public.has_org_permission(organization_id, ''finance.manage'')'),
-      ('role_assignments', 'public.has_org_permission(organization_id, ''organization.manage'')'),
-      ('roles', 'public.has_org_permission(organization_id, ''organization.manage'')'),
-      ('tasks', 'public.has_org_permission(organization_id, ''workspace.write'')')
-    ) as policies(table_name, permission_expression)
+      ('clients', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')'),
+      ('contacts', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')'),
+      ('content_items', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')'),
+      ('deals', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')'),
+      ('expenses', 'tenant_write', 'public.has_org_permission(organization_id, ''finance.manage'')'),
+      ('finance_document_templates', 'finance_document_templates_write', 'public.has_org_permission(organization_id, ''finance.manage'')'),
+      ('invoice_items', 'invoice_items_write', 'public.has_org_permission(organization_id, ''finance.manage'')'),
+      ('org_members', 'tenant_write', 'public.has_org_permission(organization_id, ''organization.manage'')'),
+      ('organizations', 'tenant_write', 'public.has_org_permission(id, ''organization.manage'')'),
+      ('projects', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')'),
+      ('quotation_items', 'quotation_items_write', 'public.has_org_permission(organization_id, ''finance.manage'')'),
+      ('quotations', 'quotations_write', 'public.has_org_permission(organization_id, ''finance.manage'')'),
+      ('role_assignments', 'tenant_write', 'public.has_org_permission(organization_id, ''organization.manage'')'),
+      ('roles', 'tenant_write', 'public.has_org_permission(organization_id, ''organization.manage'')'),
+      ('tasks', 'tenant_write', 'public.has_org_permission(organization_id, ''workspace.write'')')
+    ) as policies(table_name, policy_to_replace, permission_expression)
   loop
-    execute format('drop policy tenant_write on public.%I', policy_row.table_name);
+    execute format('drop policy %I on public.%I', policy_row.policy_to_replace, policy_row.table_name);
     execute format('create policy %I on public.%I for insert to authenticated with check (%s)',
       policy_row.table_name || '_write_insert', policy_row.table_name, policy_row.permission_expression);
     execute format('create policy %I on public.%I for update to authenticated using (%s) with check (%s)',
