@@ -768,6 +768,7 @@ select results_eq(
 );
 insert into public.role_assignments (organization_id, user_id, role_id)
 values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', current_setting('test.content_role_id')::uuid);
+select set_config('test.content_coworker_item_id', (select id::text from public.content_items where title = 'RLS fixture content A'), true);
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
 select is(
@@ -790,9 +791,9 @@ select results_eq(
 );
 select throws_ok(
   $$insert into public.content_item_assets (organization_id, content_item_id, storage_path, original_filename, mime_type, size_bytes, uploaded_by)
-    select item.organization_id, item.id, item.organization_id::text || '/' || item.id::text || '/coworker.png',
-      'coworker.png', 'image/png', 512, '10000000-0000-4000-8000-000000000005'
-    from public.content_items item where item.title = 'RLS fixture content A' returning id$$,
+    values ('20000000-0000-4000-8000-000000000001', current_setting('test.content_coworker_item_id')::uuid,
+      '20000000-0000-4000-8000-000000000001/' || current_setting('test.content_coworker_item_id') || '/coworker.png',
+      'coworker.png', 'image/png', 512, '10000000-0000-4000-8000-000000000005') returning id$$,
   '42501', null,
   'Production contributor cannot attach media to a coworker content item'
 );
