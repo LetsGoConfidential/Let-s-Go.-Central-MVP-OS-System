@@ -2322,14 +2322,14 @@ select ok(not has_function_privilege('authenticated', 'public.process_leave_accr
 set local role postgres;
 set local request.jwt.claim.role = 'service_role';
 select results_eq($$select public.process_leave_accruals('2026-04-01', 500)$$,
-  $$values (12)$$, 'Service worker posts three completed monthly periods for four active tenant employees');
+  $$values (15)$$, 'Service worker posts three completed monthly periods for five active tenant employees');
 select results_eq($$select accrued_days::numeric from public.leave_balances
   where organization_id = '20000000-0000-4000-8000-000000000001'
     and member_id = '10000000-0000-4000-8000-000000000001' and leave_year = 2026 and leave_type = 'Annual'$$,
   $$values (3::numeric)$$, 'Monthly accrual is reflected in the employee leave balance');
 select results_eq($$select count(*)::integer from public.leave_accrual_events
   where organization_id = '20000000-0000-4000-8000-000000000001' and leave_year = 2026 and leave_type = 'Annual'$$,
-  $$values (12)$$, 'Each active employee and completed accrual period has one event');
+  $$values (15)$$, 'Each active employee and completed accrual period has one event');
 select results_eq($$select public.process_leave_accruals('2026-04-01', 500)$$,
   $$values (0)$$, 'Retrying the same accrual worker window creates no duplicate events or balance');
 set local role authenticated;
