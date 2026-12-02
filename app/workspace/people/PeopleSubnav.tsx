@@ -1,0 +1,20 @@
+type PeopleSection = "overview" | "attendance" | "leave" | "payroll" | "documents";
+
+const sections: { id: PeopleSection; label: string; route: string }[] = [
+  { id: "overview", label: "Overview", route: "/workspace/people" },
+  { id: "attendance", label: "Attendance", route: "/workspace/attendance" },
+  { id: "leave", label: "Leave & time off", route: "/workspace/leave" },
+  { id: "payroll", label: "Payroll & compensation", route: "/workspace/people/payroll" },
+  { id: "documents", label: "HR documents", route: "/workspace/people/documents" },
+];
+
+export function PeopleSubnav({ organizationId, active }: { organizationId: string; active: PeopleSection }) {
+  return <nav className="people-subnav" aria-label="Attendance and payroll sections">
+    {sections.map((section) => <a
+      key={section.id}
+      href={`${section.route}?organization=${encodeURIComponent(organizationId)}`}
+      className={section.id === active ? "active" : undefined}
+      aria-current={section.id === active ? "page" : undefined}
+    >{section.label}</a>)}
+  </nav>;
+}

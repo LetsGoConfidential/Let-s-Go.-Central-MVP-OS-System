@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Activity, CalendarClock, FileLock2, FileText, Gauge, Trash2, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { PeopleSubnav } from "../PeopleSubnav";
 import { Modal } from "@/app/ui/Modal";
 import { deleteEmployeeDocument, updateEmployeeDocumentAccess, uploadEmployeeDocument } from "./actions";
 
@@ -49,7 +50,7 @@ export default async function EmployeeDocumentsPage({ searchParams }: { searchPa
   return <main className="app-shell">
     <aside className="sidebar"><a className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></a><div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{organization?.name ?? "Agency workspace"}</b><small>{membership.role}</small></span></div><div className="nav-caption">WORKSPACE</div><nav aria-label="Main navigation"><a className="nav-link" href={`/workspace?organization=${organizationId}`}><Activity size={17}/><span>Overview</span></a><a className="nav-link" href={`/workspace/tasks?organization=${organizationId}`}>My tasks</a><a className="nav-link" href={`/workspace/team?organization=${organizationId}`}><Users size={17}/><span>Team & KPIs</span></a><a className="nav-link active" href={`/workspace/people?organization=${organizationId}`}><CalendarClock size={17}/><span>Attendance & Payroll</span></a></nav><div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div></aside>
     <section className="main-area"><header className="topbar"><div className="breadcrumbs"><a href={`/workspace/people?organization=${organizationId}`}>Attendance & Payroll</a><span className="slash">/</span><b>Employee documents</b><span className="live-label">Private HR files</span></div><span className="signed-in-as">{user.email}</span></header><div id="main-content" tabIndex={-1} className="content-wrap">
-      <section className="welcome-row"><div><div className="eyebrow">HR RECORDS</div><h1>Employee documents</h1><p>Contracts and HR files stay in a private bucket. Team access requires a separate HR document permission.</p></div><FileLock2 size={22}/></section>
+      <section className="welcome-row"><div><div className="eyebrow">HR RECORDS</div><h1>Employee documents</h1><p>Contracts and HR files stay in a private bucket. Team access requires a separate HR document permission.</p></div><FileLock2 size={22}/></section><PeopleSubnav organizationId={organizationId} active="documents"/>
       {params.error && <div className="auth-error finance-message" role="alert">{errors[params.error] ?? errors.invalid}</div>}
       {params.uploaded && <div className="success-banner finance-message" role="status">Employee document uploaded successfully.</div>}
       {params.updated && <div className="success-banner finance-message" role="status">Document category and employee access updated.</div>}
