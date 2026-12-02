@@ -1,6 +1,6 @@
 begin;
 
-select plan(447);
+select plan(451);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -20,6 +20,29 @@ select ok(not has_function_privilege('authenticated', 'public.process_automation
   'Signed-in users cannot run the automation worker');
 select ok(has_function_privilege('service_role', 'public.process_automation_jobs(integer)', 'EXECUTE'),
   'The trusted service role can run the automation worker');
+select ok(not exists (
+  select 1 from pg_catalog.pg_constraint
+  where conrelid = 'public.automation_runs'::regclass and conname = 'automation_runs_org_id_unique'
+), 'Automation runs keeps the composite unique key referenced by its foreign keys without a duplicate');
+select ok(not exists (
+  select 1 from pg_catalog.pg_constraint
+  where conrelid = 'public.integrations'::regclass and conname = 'integrations_org_id_unique'
+), 'Integrations keeps the composite unique key referenced by its foreign keys without a duplicate');
+select ok(not exists (
+  select 1 from pg_catalog.pg_policies
+  where schemaname = 'public' and tablename = any(array[
+    'clients','contacts','content_items','deals','expenses','finance_document_templates','invoice_items',
+    'leads','org_members','organizations','projects','quotation_items','quotations','role_assignments','roles','tasks'
+  ]) and cmd = 'ALL'
+), 'Read/write separation avoids permissive ALL policies on workspace tables');
+select ok(not exists (
+  select tablename, cmd from pg_catalog.pg_policies
+  where schemaname = 'public' and tablename = any(array[
+    'clients','contacts','content_items','deals','expenses','finance_document_templates','invoice_items',
+    'leads','org_members','organizations','projects','quotation_items','quotations','role_assignments','roles','tasks'
+  ]) and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
+  group by tablename, cmd having count(*) > 1
+), 'Workspace reads and writes have one permissive policy per command');
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
