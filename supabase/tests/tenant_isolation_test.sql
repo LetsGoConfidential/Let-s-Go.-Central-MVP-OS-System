@@ -1,6 +1,25 @@
 begin;
 
-select plan(436);
+select plan(445);
+
+select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
+  'Anonymous users cannot invoke the auth profile trigger function');
+select ok(not has_function_privilege('authenticated', 'public.handle_new_auth_user()', 'EXECUTE'),
+  'Signed-in users cannot invoke the auth profile trigger function');
+select ok(not has_function_privilege('anon', 'public.validate_content_owner_membership()', 'EXECUTE'),
+  'Anonymous users cannot invoke the content owner trigger function');
+select ok(not has_function_privilege('authenticated', 'public.validate_content_owner_membership()', 'EXECUTE'),
+  'Signed-in users cannot invoke the content owner trigger function');
+select ok(not has_function_privilege('anon', 'public.write_audit_log()', 'EXECUTE'),
+  'Anonymous users cannot invoke the audit trigger function');
+select ok(not has_function_privilege('authenticated', 'public.write_audit_log()', 'EXECUTE'),
+  'Signed-in users cannot invoke the audit trigger function');
+select ok(not has_function_privilege('anon', 'public.process_automation_jobs(integer)', 'EXECUTE'),
+  'Anonymous users cannot run the automation worker');
+select ok(not has_function_privilege('authenticated', 'public.process_automation_jobs(integer)', 'EXECUTE'),
+  'Signed-in users cannot run the automation worker');
+select ok(has_function_privilege('service_role', 'public.process_automation_jobs(integer)', 'EXECUTE'),
+  'The trusted service role can run the automation worker');
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
