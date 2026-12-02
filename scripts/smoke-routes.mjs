@@ -7,7 +7,16 @@ const baseUrl = `http://127.0.0.1:${port}`;
 const server = spawn(
   process.execPath,
   ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)],
-  { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+  {
+    cwd: process.cwd(),
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:9",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_smoke_test",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  },
 );
 
 let serverOutput = "";
@@ -84,6 +93,17 @@ async function checkInvalidAuthCallback() {
   console.log("PASS /auth/callback rejects a missing code without a server error");
 }
 
+async function checkFailedAuthExchange() {
+  const response = await request("/auth/callback?code=invalid-smoke-code");
+  assert.equal(response.status, 307, "an auth exchange failure should redirect safely");
+  const location = response.headers.get("location");
+  assert.ok(location, "a failed auth exchange should provide a sign-in redirect");
+  const destination = new URL(location, baseUrl);
+  assert.equal(destination.pathname, "/login");
+  assert.equal(destination.searchParams.get("error"), "auth-callback");
+  console.log("PASS /auth/callback handles an unavailable Auth service without a server error");
+}
+
 try {
   await waitForServer();
 
@@ -92,6 +112,7 @@ try {
   await checkPublicPage("/register", "Join your team");
   await checkPublicPage("/auth/invitation-error", "Invitation not available");
   await checkInvalidAuthCallback();
+  await checkFailedAuthExchange();
 
   for (const path of [
     "/workspace",

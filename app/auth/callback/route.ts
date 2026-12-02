@@ -15,14 +15,23 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.redirect(new URL("/login?error=configuration", request.url));
   }
-  const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+  let exchangeError: unknown;
+  try {
+    ({ error: exchangeError } = await supabase.auth.exchangeCodeForSession(code));
+  } catch {
+    return NextResponse.redirect(new URL("/login?error=auth-callback", request.url));
+  }
   if (exchangeError) return NextResponse.redirect(new URL("/login?error=auth-callback", request.url));
   const destination = new URL(safeNext, request.url);
   if (destination.searchParams.get("accept_invite") === "1") {
     const organizationId = destination.searchParams.get("organization");
     if (!organizationId) return NextResponse.redirect(new URL("/auth/invitation-error", request.url));
-    const { data: accepted, error } = await supabase.rpc("accept_org_invitation", { target_org: organizationId });
-    if (error || !accepted) return NextResponse.redirect(new URL("/auth/invitation-error", request.url));
+    try {
+      const { data: accepted, error } = await supabase.rpc("accept_org_invitation", { target_org: organizationId });
+      if (error || !accepted) return NextResponse.redirect(new URL("/auth/invitation-error", request.url));
+    } catch {
+      return NextResponse.redirect(new URL("/auth/invitation-error", request.url));
+    }
     return NextResponse.redirect(new URL(`/auth/complete-invitation?organization=${encodeURIComponent(organizationId)}`, request.url));
   }
   return NextResponse.redirect(destination);
