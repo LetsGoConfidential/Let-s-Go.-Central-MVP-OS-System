@@ -1,6 +1,6 @@
 begin;
 
-select plan(368);
+select plan(374);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -29,6 +29,8 @@ values
 
 update public.org_members set department = 'Sales'
 where organization_id = '20000000-0000-4000-8000-000000000001' and user_id = '10000000-0000-4000-8000-000000000006';
+update public.org_members set department = 'Production'
+where organization_id = '20000000-0000-4000-8000-000000000001' and user_id = '10000000-0000-4000-8000-000000000005';
 
 insert into public.roles (id, organization_id, name, permissions)
 values ('21000000-0000-4000-8000-000000000006', '20000000-0000-4000-8000-000000000001', 'RLS Sales representative', '{"sales.manage_own":true}');
@@ -84,10 +86,18 @@ values ('51000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-0000000
 insert into public.task_comments (organization_id, task_id, author_id, body)
 values ('20000000-0000-4000-8000-000000000001', '51000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 'RLS owner task private note');
 
-insert into public.content_items (organization_id, client_id, project_id, title)
+insert into public.content_items (organization_id, client_id, project_id, title, owner_id)
 values
-  ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'RLS fixture content A'),
-  ('20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000002', 'RLS fixture content B');
+  ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'RLS fixture content A', '10000000-0000-4000-8000-000000000001'),
+  ('20000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000002', 'RLS fixture content B', '10000000-0000-4000-8000-000000000004'),
+  ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001', 'RLS production assigned content A', '10000000-0000-4000-8000-000000000005');
+
+insert into public.content_reviews (organization_id, content_item_id, reviewer_id, decision, feedback)
+select c.organization_id, c.id, '10000000-0000-4000-8000-000000000001', 'comment', 'RLS content review for content owner'
+from public.content_items c where c.title = 'RLS fixture content A'
+union all
+select c.organization_id, c.id, '10000000-0000-4000-8000-000000000003', 'comment', 'RLS content review for production owner'
+from public.content_items c where c.title = 'RLS production assigned content A';
 
 insert into public.tasks (id, organization_id, project_id, title)
 values ('51000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000002', 'RLS fixture task B');
@@ -226,6 +236,35 @@ select results_eq(
   $$values ('RLS content review tenant B'::text)$$,
   'Tenant B owner can read their content review'
 );
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq(
+  $$select title::text from public.content_items where title like 'RLS %content A' order by title$$,
+  $$values ('RLS production assigned content A'::text)$$,
+  'Production member can read content assigned to their account'
+);
+select results_eq(
+  $$select feedback::text from public.content_reviews where feedback = 'RLS content review for production owner'$$,
+  $$values ('RLS content review for production owner'::text)$$,
+  'Production member can read review notes for assigned content'
+);
+select results_eq(
+  $$select title::text from public.content_items where title = 'RLS fixture content A'$$,
+  $$select null::text where false$$,
+  'Production member cannot read an unassigned coworker content brief'
+);
+select results_eq(
+  $$select feedback::text from public.content_reviews where feedback = 'RLS content review for content owner'$$,
+  $$select null::text where false$$,
+  'Production member cannot read review notes for unassigned coworker content'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select results_eq(
+  $$select title::text from public.content_items where title like 'RLS %content A' order by title$$,
+  $$values ('RLS fixture content A'::text), ('RLS production assigned content A'::text)$$,
+  'Workspace manager can review content assigned across the production team'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 
 select results_eq(
   $$select name::text from storage.objects where bucket_id = 'tenant-files' and name = '20000000-0000-4000-8000-000000000002/RLS-storage-object.pdf'$$,
@@ -791,6 +830,12 @@ select throws_ok(
   $$insert into public.content_items (organization_id, client_id, project_id, title) values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002', 'RLS fixture cross-tenant content project') returning id$$,
   '23503', null,
   'Content cannot link a project from another tenant'
+);
+
+select throws_ok(
+  $$insert into public.content_items (organization_id, client_id, title, owner_id) values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS fixture cross-tenant content assignee', '10000000-0000-4000-8000-000000000004') returning id$$,
+  '23514', 'Content owner must be an active member of the same organization',
+  'Content cannot be assigned to a member from another tenant'
 );
 
 select throws_ok(

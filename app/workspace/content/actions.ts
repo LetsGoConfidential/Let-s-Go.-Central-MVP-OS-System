@@ -17,17 +17,26 @@ async function writer(organizationId: string) {
   return { supabase, user };
 }
 
+async function activeAssignee(supabase: Awaited<ReturnType<typeof createClient>>, organizationId: string, memberId: string | null) {
+  if (!memberId) return true;
+  const { data } = await supabase.from("org_members").select("user_id").eq("organization_id", organizationId).eq("user_id", memberId).eq("status", "active").maybeSingle();
+  return Boolean(data);
+}
+
 export async function createContentItem(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const title = String(formData.get("title") ?? "").trim();
   const channel = String(formData.get("channel") ?? "").trim();
   const caption = String(formData.get("caption") ?? "").trim();
   const format = String(formData.get("format") ?? "post");
+  const rawOwnerId = formData.get("owner_id");
   let clientId = String(formData.get("client_id") ?? "").trim();
   const projectId = String(formData.get("project_id") ?? "").trim();
   const scheduledDate = String(formData.get("scheduled_date") ?? "").trim();
   if (!organizationId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   const { supabase, user } = await writer(organizationId);
+  const ownerId = rawOwnerId === null ? user.id : String(rawOwnerId).trim() || null;
+  if (!await activeAssignee(supabase, organizationId, ownerId)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   let scheduleIso: string | null = null;
   if (scheduledDate) {
     const { data: org } = await supabase.from("organizations").select("timezone").eq("id", organizationId).single();
@@ -42,10 +51,25 @@ export async function createContentItem(formData: FormData) {
     if (!project || (clientId && project.client_id && project.client_id !== clientId)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=invalid`);
     if (!clientId) clientId = project.client_id ?? "";
   }
-  const { error } = await supabase.from("content_items").insert({ organization_id: organizationId, title, channel: channel || null, format, caption: caption || null, client_id: clientId || null, project_id: projectId || null, scheduled_at: scheduleIso, status: "draft", owner_id: user.id });
+  const { error } = await supabase.from("content_items").insert({ organization_id: organizationId, title, channel: channel || null, format, caption: caption || null, client_id: clientId || null, project_id: projectId || null, scheduled_at: scheduleIso, status: "draft", owner_id: ownerId });
   if (error) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/content");
   redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&created=1`);
+}
+
+export async function assignContentOwner(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const itemId = String(formData.get("item_id") ?? "");
+  const ownerId = String(formData.get("owner_id") ?? "").trim() || null;
+  if (!organizationId || !itemId) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=assignment`);
+  const { supabase } = await writer(organizationId);
+  if (!await activeAssignee(supabase, organizationId, ownerId)) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=assignment`);
+  const { data: item } = await supabase.from("content_items").select("id").eq("organization_id", organizationId).eq("id", itemId).maybeSingle();
+  if (!item) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=assignment`);
+  const { error } = await supabase.from("content_items").update({ owner_id: ownerId }).eq("organization_id", organizationId).eq("id", itemId);
+  if (error) redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&error=assignment`);
+  revalidatePath("/workspace"); revalidatePath("/workspace/content");
+  redirect(`/workspace/content?organization=${encodeURIComponent(organizationId)}&assigned=1`);
 }
 
 export async function updateContentStatus(formData: FormData) {
@@ -83,14 +107,17 @@ export async function updateContentItem(formData: FormData) {
   const format = String(formData.get("format") ?? "");
   const channel = String(formData.get("channel") ?? "").trim();
   const caption = String(formData.get("caption") ?? "").trim();
+  const rawOwnerId = formData.get("owner_id");
   let clientId = String(formData.get("client_id") ?? "").trim();
   const projectId = String(formData.get("project_id") ?? "").trim();
   const scheduledDate = String(formData.get("scheduled_date") ?? "").trim();
   const target = `/workspace/content/${encodeURIComponent(itemId)}?organization=${encodeURIComponent(organizationId)}`;
   if (!organizationId || !itemId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`${target}&error=invalid`);
   const { supabase } = await writer(organizationId);
-  const { data: current } = await supabase.from("content_items").select("status").eq("organization_id", organizationId).eq("id", itemId).maybeSingle();
+  const { data: current } = await supabase.from("content_items").select("status,owner_id").eq("organization_id", organizationId).eq("id", itemId).maybeSingle();
   if (!current) redirect(`${target}&error=invalid`);
+  const ownerId = rawOwnerId === null ? current.owner_id : String(rawOwnerId).trim() || null;
+  if (!await activeAssignee(supabase, organizationId, ownerId)) redirect(`${target}&error=invalid`);
   if (clientId) {
     const { data: client } = await supabase.from("clients").select("id").eq("organization_id", organizationId).eq("id", clientId).maybeSingle();
     if (!client) redirect(`${target}&error=invalid`);
@@ -108,7 +135,7 @@ export async function updateContentItem(formData: FormData) {
   if (current.status === "scheduled" && !scheduleIso) redirect(`${target}&error=invalid`);
   const update = {
     title, format, channel: channel || null, caption: caption || null,
-    client_id: clientId || null, project_id: projectId || null,
+    client_id: clientId || null, project_id: projectId || null, owner_id: ownerId,
     scheduled_at: scheduleIso,
   };
   const { error } = await supabase.from("content_items").update(update).eq("organization_id", organizationId).eq("id", itemId);
