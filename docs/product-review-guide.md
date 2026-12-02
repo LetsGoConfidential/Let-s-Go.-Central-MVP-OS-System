@@ -1,5 +1,15 @@
 # Product review guide — Let’s Go Central
 
+## Hosted Supabase status — 2026-12-02
+
+The configured `xgxmiadvoebmxlfejfci` Supabase project is the product's only hosted data store. Supabase runs PostgreSQL as its managed database engine; this does not mean the app uses a separate PostgreSQL service. The application's product data, Auth, and private file storage are all in Supabase. The GitHub database workflow starts an isolated Supabase/PostgreSQL stack only to replay migrations and run pgTAP; it stores no customer data.
+
+The hosted project now has the repository schema through migration 073. Migrations 001–072 created the tenant, CRM, project/task/content, finance, HR/attendance/payroll, automation/AI/integration, asset, audit, and KPI structures. Migration 073 restricts trigger-only helper functions and the automation worker to their intended callers. The Supabase security lint no longer reports anonymous access to those four security-definer entry points; a live privilege query confirmed anon and authenticated roles cannot execute them, while `service_role` can run the automation worker. Database tests #205 and Application checks #69 passed on commit `a5330ac`.
+
+The schema is initialized, but tenant data and hosted Auth users have not been seeded. The local `.env.local` contains the project URL and publishable key plus the automation worker secret; it does not contain `SUPABASE_SERVICE_ROLE_KEY` or `SUPABASE_DB_URL`. The former is needed for server-side invitations and admin Auth actions; the latter is only needed for this checkout's CLI-based migration preview/push. Supabase MCP applied the reviewed migrations directly and recorded them in Supabase's migration ledger. Do not copy the local demo accounts into the hosted project.
+
+Supabase's linter still reports 77 authenticated-callable `SECURITY DEFINER` RPCs. Several support signed-in workflows; each function's tenant and permission checks still need review. The linter category alone does not mean each is exploitable. Other warning classes (such as RLS init-plan, policy overlap, and unused indexes on the currently empty schema) have not yet been fully triaged. Treat live sign-in, invited-user, and department-role workflow verification as pending until the service-role key, founder account, and Auth email setup are available.
+
 ## Open the visual review
 
 Open [`central-ui-ux-concept.html`](../outputs/central-ui-ux-concept.html) in a browser. Use the left navigation to move across the proposed screens. Open **Build status** to see what has been implemented, what is sample UI, and what still needs setup or development.
