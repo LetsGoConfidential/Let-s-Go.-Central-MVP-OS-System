@@ -1,6 +1,6 @@
 begin;
 
-select plan(407);
+select plan(409);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1626,6 +1626,12 @@ select results_eq(
   'HR role can read attendance correction requests for its organization'
 );
 
+select is(
+  public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 60),
+  60,
+  'Changing the current grace policy does not alter an existing check-in snapshot'
+);
+
 select results_eq(
   $$select public.review_attendance_correction('20000000-0000-4000-8000-000000000001', (select id from public.attendance_corrections limit 1), 'approved')$$,
   $$values (true)$$,
@@ -1642,6 +1648,12 @@ select results_eq(
   $$select d.checked_in_at, d.checked_out_at from public.attendance_days d join public.attendance_corrections c on c.organization_id = d.organization_id and c.attendance_id = d.id where c.organization_id = '20000000-0000-4000-8000-000000000001'$$,
   $$select ((now() at time zone o.timezone) - interval '8 hours') at time zone o.timezone, ((now() at time zone o.timezone) - interval '1 hour') at time zone o.timezone from public.organizations o where o.id = '20000000-0000-4000-8000-000000000001'$$,
   'Approval applies corrected organization-local times to the attendance record'
+);
+
+select is(
+  (select d.late_minutes from public.attendance_days d join public.attendance_corrections c on c.organization_id = d.organization_id and c.attendance_id = d.id where c.organization_id = '20000000-0000-4000-8000-000000000001'),
+  (select greatest(0, floor(extract(epoch from (((c.proposed_check_in at time zone o.timezone)::time) - d.scheduled_start_at)) / 60)::integer - d.late_grace_minutes_at_checkin::integer) from public.attendance_days d join public.attendance_corrections c on c.organization_id = d.organization_id and c.attendance_id = d.id join public.organizations o on o.id = d.organization_id where c.organization_id = '20000000-0000-4000-8000-000000000001'),
+  'HR approval recalculates lateness using the grace snapshot from check-in'
 );
 
 select throws_ok(
