@@ -790,6 +790,7 @@ select results_eq(
   'Private storage accepts an asset only after its tenant-scoped metadata exists'
 );
 select set_config('test.content_asset_path', (select storage_path from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'), true);
+select set_config('test.content_asset_id', '79000000-0000-4000-8000-000000000001', true);
 select results_eq(
   $$select name::text from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path')$$,
   $$values (current_setting('test.content_asset_path'))$$,
@@ -850,9 +851,9 @@ select results_eq(
   'Production owner can still read media on their assigned content after submission'
 );
 select results_eq(
-  $$delete from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path') returning name::text$$,
+  $$delete from public.content_item_assets where id = current_setting('test.content_asset_id')::uuid returning id::text$$,
   $$select null::text where false$$,
-  'Assigned production owner cannot delete a media object while review is pending'
+  'Assigned production owner cannot remove media metadata while review is pending'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
@@ -867,9 +868,9 @@ select results_eq(
   'Other same-tenant members cannot read the private storage object'
 );
 select results_eq(
-  $$delete from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path') returning name::text$$,
+  $$delete from public.content_item_assets where id = current_setting('test.content_asset_id')::uuid returning id::text$$,
   $$select null::text where false$$,
-  'Other same-tenant members cannot delete the private storage object'
+  'Other same-tenant members cannot remove the private media metadata'
 );
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 select results_eq(
