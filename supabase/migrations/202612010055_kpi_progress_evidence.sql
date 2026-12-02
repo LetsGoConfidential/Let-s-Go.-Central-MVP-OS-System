@@ -1,4 +1,9 @@
 -- Keep manager-tracked KPI changes attributable and evidence-backed.
+-- The composite key makes tenant ownership enforceable on child records even
+-- though each goal also has a globally unique id primary key.
+alter table public.employee_kpi_goals
+  add constraint employee_kpi_goals_organization_id_id_key unique (organization_id, id);
+
 create table public.employee_kpi_updates (
   id uuid primary key default gen_random_uuid(),
   organization_id uuid not null references public.organizations(id) on delete cascade,
