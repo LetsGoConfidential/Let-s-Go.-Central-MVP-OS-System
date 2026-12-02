@@ -52,6 +52,18 @@ async function checkPublicPage(path, expectedText) {
   console.log(`PASS ${path} returns 200 with expected page content`);
 }
 
+async function checkSecurityHeaders() {
+  const response = await request("/login");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+  assert.equal(response.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=()");
+  if (process.env.NODE_ENV === "production") {
+    assert.match(response.headers.get("strict-transport-security") ?? "", /^max-age=63072000; includeSubDomains$/);
+  }
+  console.log("PASS global browser security headers are present");
+}
+
 async function checkProtectedRedirect(path) {
   const response = await request(path);
   assert.equal(response.status, 307, `${path} should redirect unauthenticated visitors`);
@@ -76,6 +88,7 @@ try {
   await waitForServer();
 
   await checkPublicPage("/login", "Welcome back");
+  await checkSecurityHeaders();
   await checkPublicPage("/register", "Join your team");
   await checkPublicPage("/auth/invitation-error", "Invitation not available");
   await checkInvalidAuthCallback();
