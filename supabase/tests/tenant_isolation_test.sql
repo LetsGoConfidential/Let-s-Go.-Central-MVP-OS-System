@@ -1,6 +1,6 @@
 begin;
 
-select plan(355);
+select plan(358);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -989,6 +989,24 @@ select results_eq(
   $$values (3::bigint)$$,
   'HR role can read its organization leave queue'
 );
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq(
+  $$insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, reason) values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', 'Personal', '2026-12-16', '2026-12-16', 'RLS self cancel fixture') returning status::text$$,
+  $$values ('pending'::text)$$,
+  'Employee can submit a leave request to test cancellation'
+);
+select results_eq(
+  $$update public.leave_requests set status = 'cancelled' where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000005' and reason = 'RLS self cancel fixture' returning status::text$$,
+  $$values ('cancelled'::text)$$,
+  'Employee can cancel their own pending leave request'
+);
+select results_eq(
+  $$update public.leave_requests set status = 'cancelled' where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and reason = 'RLS private leave fixture' returning status::text$$,
+  $$select null::text where false$$,
+  'Employee cannot cancel another member’s leave request'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
 select throws_ok(
   $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS private leave fixture'), 'approved')$$,

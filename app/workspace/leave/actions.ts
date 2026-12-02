@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 function leaveUrl(org: string, state: string) {
-  const query = ["requested", "approved", "rejected", "balanceSaved", "holidaySaved", "holidayDeactivated"].includes(state)
+  const query = ["requested", "approved", "rejected", "cancelled", "balanceSaved", "holidaySaved", "holidayDeactivated"].includes(state)
     ? `${state}=1`
     : `error=${encodeURIComponent(state)}`;
   return `/workspace/leave?organization=${encodeURIComponent(org)}&${query}`;
@@ -94,6 +94,26 @@ export async function requestLeave(formData: FormData) {
   if (error) redirect(leaveUrl(organizationId, "save-failed"));
   revalidatePath("/workspace/leave");
   redirect(leaveUrl(organizationId, "requested"));
+}
+
+export async function cancelLeaveRequest(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const requestId = String(formData.get("request_id") ?? "");
+  if (!organizationId || !/^[0-9a-f-]{36}$/i.test(requestId)) redirect(leaveUrl(organizationId, "invalid"));
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: cancelled, error } = await supabase.from("leave_requests")
+    .update({ status: "cancelled" })
+    .eq("organization_id", organizationId)
+    .eq("id", requestId)
+    .eq("member_id", user.id)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
+  if (error || !cancelled) redirect(leaveUrl(organizationId, "cancel-failed"));
+  revalidatePath("/workspace/leave");
+  redirect(leaveUrl(organizationId, "cancelled"));
 }
 
 export async function reviewLeaveRequest(formData: FormData) {
