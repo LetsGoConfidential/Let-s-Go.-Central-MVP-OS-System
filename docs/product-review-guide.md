@@ -55,3 +55,7 @@ For each change you want, capture:
 - **Priority:** must-have / should-have / later
 
 Review the visual concept first, then compare the corresponding coded route. That will help separate a design change from a missing product behavior and fix both together.
+
+## Latest verification update
+
+Commit `149d367` moves the local Supabase database and shadow ports away from the defaults after GitHub run #138 failed because another process occupied port 54322. On the fixed configuration, [Database tests run #139](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/46822972989) passed all migrations, seed fixtures, and 318 pgTAP tenant/role assertions; [Application checks run #3](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/46822973075) passed. Local lint, TypeScript, and production build also pass. Target-project migration/auth verification is still blocked until the ignored `.env.local` has `SUPABASE_DB_URL` and `SUPABASE_SERVICE_ROLE_KEY`; do not infer hosted readiness from the CI database, which is an isolated temporary Supabase instance.
