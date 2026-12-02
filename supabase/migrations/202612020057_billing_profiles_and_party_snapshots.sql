@@ -133,7 +133,7 @@ begin
   end if;
   if new.status::text <> 'draft' then return new; end if;
 
-  if tg_table_name = 'invoices' and new.source_quotation_id is not null then
+  if tg_table_name = 'invoices' and (to_jsonb(new) ->> 'source_quotation_id') is not null then
     return new;
   end if;
 
