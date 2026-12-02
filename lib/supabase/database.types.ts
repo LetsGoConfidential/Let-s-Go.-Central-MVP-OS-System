@@ -92,6 +92,7 @@ export type Database = {
       set_org_ai_monthly_budget: { Args: { target_org: string; budget_usd: number | null }; Returns: boolean };
       ai_budget_status: { Args: { target_org: string }; Returns: { budget_usd: number | null; spent_usd: number; reserved_usd: number }[] };
       log_organization_data_export: { Args: { target_org: string }; Returns: boolean };
+      log_payroll_export: { Args: { target_org: string; target_run: string }; Returns: boolean };
       update_organization_settings: { Args: { target_org: string; org_name: string; org_legal_name: string | null; org_timezone: string; org_currency: string }; Returns: boolean };
       accept_org_invitation: { Args: { target_org: string }; Returns: boolean };
       manage_org_member: { Args: { target_org: string; target_user: string; new_role: Database["public"]["Enums"]["member_role"]; new_status: string }; Returns: boolean };

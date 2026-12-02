@@ -85,8 +85,8 @@ Let’s Go Digitals can use one secure workspace to manage a lead from first con
 - [ ] Role-aware founder/admin/HR/sales/manager/employee home views within one account and shared navigation shell.
 - [x] Employee leave requests and role-gated approval queue with custom `hr.leave.manage` grants and privacy-conscious audit payloads.
 - [x] Employee daily check-in/check-out with organization-local work dates, self-only history, separately permissioned HR team visibility, and audited changes.
-- [x] Annual leave allocation, half-day adjustments, current-year weekday usage and balance display; HR-only writes, employee self-view, tenant isolation, and audit history are verified in CI run #70. Attendance corrections, compensation approvals, and payroll remain separate permissioned HR workflows.
-- [ ] Employee attendance correction requests and HR approval are implemented in the current branch with self-only request access, duplicate-pending protection, organization-timezone conversion, and audit events; migration 035 and 11 new role/tenant assertions await CI. Compensation approvals and payroll remain unimplemented.
+- [x] Annual leave allocation, half-day adjustments, current-year weekday usage and balance display; HR-only writes, employee self-view, tenant isolation, and audit history are verified in CI. Attendance corrections are covered by the all-migrations RLS suite, including run #145. Compensation history and manual monthly payroll workflows are implemented with independent HR permissions.
+- [ ] Payroll CSV export for approved/paid runs now checks `hr.payroll.manage`, is tenant/run scoped, formula-safe, bounded, omits bank details, and appends privacy-minimal audit metadata. Migration 058 and 5 new role/status/audit assertions await CI. Statutory calculations and payment-provider integration remain separate work.
 - Acceptance: each integration/automation execution has a tenant, actor/source, result, and retry state.
 
 ## Phase 5 — AI and hardening

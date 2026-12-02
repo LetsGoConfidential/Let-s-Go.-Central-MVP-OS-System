@@ -1,6 +1,6 @@
 begin;
 
-select plan(334);
+select plan(339);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1487,6 +1487,12 @@ select ok(
   'Owner can create a monthly payroll draft'
 );
 
+select throws_ok(
+  $$select public.log_payroll_export('20000000-0000-4000-8000-000000000001', (select id from public.payroll_runs where organization_id = '20000000-0000-4000-8000-000000000001'))$$,
+  '22023', 'Only approved or paid payroll runs can be exported',
+  'Draft payroll cannot be exported'
+);
+
 select results_eq(
   $$select count(*)::bigint from public.payroll_entries where organization_id = '20000000-0000-4000-8000-000000000001'$$,
   $$values (2::bigint)$$,
@@ -1561,6 +1567,23 @@ select results_eq(
   'Paid run records who confirmed payment without initiating a transfer'
 );
 
+select lives_ok(
+  $$select public.log_payroll_export('20000000-0000-4000-8000-000000000001', (select id from public.payroll_runs where organization_id = '20000000-0000-4000-8000-000000000001'))$$,
+  'Payroll-authorized operator can create an audit record for an approved payroll export'
+);
+
+select is(
+  (select changes ->> 'format' from public.audit_logs where entity_type = 'payroll_runs' and action = 'export' order by id desc limit 1),
+  'csv',
+  'Payroll export audit records the file format'
+);
+
+select is(
+  (select changes ? 'net_pay' or changes ? 'base_salary' from public.audit_logs where entity_type = 'payroll_runs' and action = 'export' order by id desc limit 1),
+  false,
+  'Payroll export audit metadata does not expose salary amounts'
+);
+
 select is(
   (select changes ? 'net_pay' from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001' and entity_type = 'payroll_runs' order by id desc limit 1),
   false,
@@ -1568,6 +1591,12 @@ select is(
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+
+select throws_ok(
+  $$select public.log_payroll_export('20000000-0000-4000-8000-000000000001', (select id from public.payroll_runs where organization_id = '20000000-0000-4000-8000-000000000001'))$$,
+  '42501', 'Payroll export access is required',
+  'Manager without payroll permission cannot export salary data'
+);
 
 select results_eq(
   $$select count(*)::bigint from public.payroll_entries where organization_id = '20000000-0000-4000-8000-000000000001'$$,

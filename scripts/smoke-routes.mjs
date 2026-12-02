@@ -72,6 +72,7 @@ try {
     "/workspace",
     "/workspace/attendance",
     "/workspace/people/payroll",
+    "/workspace/people/payroll/export?organization=00000000-0000-4000-8000-000000000001&run=00000000-0000-4000-8000-000000000002",
     "/workspace/sales",
     "/workspace/finance",
   ]) {
