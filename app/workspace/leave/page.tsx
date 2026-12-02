@@ -65,6 +65,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
           : params.holidaySaved ? "Organization holiday saved. Leave balance usage now excludes this date."
             : params.holidayDeactivated ? "Holiday removed from the active calendar."
           : params.error === "forbidden" ? "Your role cannot manage leave balances or review requests."
+            : params.error === "balance-insufficient" ? "This request needs an allocation or exceeds the remaining balance for that year. Update the balance or adjust the dates, then review it again."
             : params.error ? "That update could not be saved. Check the dates, employee and balance values, then try again."
               : null;
   const success = Boolean(params.requested || params.approved || params.rejected || params.balanceSaved || params.holidaySaved || params.holidayDeactivated);

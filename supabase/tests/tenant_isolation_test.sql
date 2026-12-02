@@ -1,6 +1,6 @@
 begin;
 
-select plan(346);
+select plan(348);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -936,6 +936,7 @@ select results_eq(
   $$values (true)$$,
   'Owner can create and assign an HR leave-review permission to a custom role'
 );
+select public.set_leave_balance('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 2026, 'Annual', 1, 0);
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 select set_config('test.holiday_id', public.save_organization_holiday('20000000-0000-4000-8000-000000000001', '2026-12-25', 'Christmas')::text, true);
@@ -968,17 +969,8 @@ select throws_ok(
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
-select results_eq(
-  $$select public.deactivate_organization_holiday('20000000-0000-4000-8000-000000000001', current_setting('test.holiday_id')::uuid)$$,
-  $$values (true)$$,
-  'HR can remove a date from the active holiday calendar without deleting its audit history'
-);
-select ok(exists (
-  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
-    and entity_type = 'organization_holidays' and entity_id = current_setting('test.holiday_id') and action = 'update'
-), 'Holiday calendar changes are audited');
-
-set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, reason)
+values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'Annual', '2026-12-25', '2026-12-25', 'RLS holiday leave fixture');
 
 select is(
   public.has_org_permission('20000000-0000-4000-8000-000000000001', 'hr.people.invite'),
@@ -994,15 +986,35 @@ select is(
 
 select results_eq(
   $$select count(*)::bigint from public.leave_requests where organization_id = '20000000-0000-4000-8000-000000000001'$$,
-  $$values (2::bigint)$$,
+  $$values (3::bigint)$$,
   'HR role can read its organization leave queue'
 );
 
+select throws_ok(
+  $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS private leave fixture'), 'approved')$$,
+  '22023', 'Insufficient leave balance for the requested dates',
+  'HR cannot approve paid leave beyond the employee allocation'
+);
+select public.set_leave_balance('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 2026, 'Annual', 2, 0);
 select results_eq(
   $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS private leave fixture'), 'approved')$$,
   $$values (true)$$,
   'HR role can approve a pending leave request'
 );
+select results_eq(
+  $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'RLS holiday leave fixture'), 'approved')$$,
+  $$values (true)$$,
+  'HR can approve leave on an organization holiday without consuming paid leave days'
+);
+select results_eq(
+  $$select public.deactivate_organization_holiday('20000000-0000-4000-8000-000000000001', current_setting('test.holiday_id')::uuid)$$,
+  $$values (true)$$,
+  'HR can remove a date from the active holiday calendar without deleting its audit history'
+);
+select ok(exists (
+  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'organization_holidays' and entity_id = current_setting('test.holiday_id') and action = 'update'
+), 'Holiday calendar changes are audited');
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 

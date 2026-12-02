@@ -103,7 +103,8 @@ export async function reviewLeaveRequest(formData: FormData) {
   const { data: permitted } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "hr.leave.manage" });
   if (!permitted) redirect(leaveUrl(organizationId, "forbidden"));
   const { data: changed, error } = await supabase.rpc("review_leave_request", { target_org: organizationId, request_id: requestId, decision });
-  if (error || !changed) redirect(leaveUrl(organizationId, "review-failed"));
+  if (error) redirect(leaveUrl(organizationId, error.message.includes("leave balance") || error.message.includes("Leave allocation") ? "balance-insufficient" : "review-failed"));
+  if (!changed) redirect(leaveUrl(organizationId, "review-failed"));
   revalidatePath("/workspace/leave");
   redirect(leaveUrl(organizationId, decision));
 }
