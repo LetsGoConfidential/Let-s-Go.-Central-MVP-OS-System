@@ -13,6 +13,7 @@ type Quotation = {
   id: string; organization_id: string; client_id: string; quotation_number: string; status: string;
   currency: string; subtotal: number; tax: number; total: number; issue_date: string; valid_until: string;
   purchase_order_number: string; document_notes: string; document_terms: string; signature_label: string; custom_fields: unknown; document_template_snapshot: unknown;
+  seller_details_snapshot: unknown; buyer_details_snapshot: unknown;
 };
 type LineItem = { id: string; group_name: string; description: string; quantity: number; unit: string; unit_price: number; line_total: number };
 type ClientOption = { id: string; name: string; status: string };
@@ -23,6 +24,11 @@ function money(value: number, currency: string) {
 }
 function dateLabel(value: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
+}
+function snapshotLines(value: unknown, fields: [string, string][]) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  const record = value as Record<string, unknown>;
+  return fields.flatMap(([key, label]) => typeof record[key] === "string" && record[key].trim() ? [`${label}: ${record[key].trim()}`] : []);
 }
 
 export default async function QuotationPreviewPage({
@@ -42,7 +48,7 @@ export default async function QuotationPreviewPage({
   const { data: canManage } = await supabase.rpc("has_org_permission", { target_org: membership.organization_id, permission_key: "finance.manage" });
   if (!canManage) redirect(`/workspace/finance?organization=${encodeURIComponent(membership.organization_id)}&error=forbidden`);
   const { data: rawQuotation } = await supabase.from("quotations").select(
-    "id,organization_id,client_id,quotation_number,status,currency,subtotal,tax,total,issue_date,valid_until,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot",
+    "id,organization_id,client_id,quotation_number,status,currency,subtotal,tax,total,issue_date,valid_until,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot,seller_details_snapshot,buyer_details_snapshot",
   ).eq("id", quotationId).eq("organization_id", membership.organization_id).maybeSingle();
   if (!rawQuotation) notFound();
   const quotation = rawQuotation as Quotation;
@@ -61,6 +67,8 @@ export default async function QuotationPreviewPage({
   const isDraft = quotation.status === "draft";
   const template = readFinanceTemplate(quotation.document_template_snapshot);
   const templateClass = template.style === "editorial" ? styles.editorial : template.style === "formal" ? styles.formal : "";
+  const sellerLines = snapshotLines(quotation.seller_details_snapshot, [["address", "Address"], ["gstin", "GSTIN"], ["pan", "PAN"], ["email", "Email"], ["phone", "Phone"]]);
+  const buyerLines = snapshotLines(quotation.buyer_details_snapshot, [["address", "Address"], ["gstin", "GSTIN"], ["pan", "PAN"], ["email", "Email"], ["phone", "Phone"]]);
 
   return <main className={styles.page}>
     <nav className={styles.actions} aria-label="Quotation actions">
@@ -90,7 +98,7 @@ export default async function QuotationPreviewPage({
         <div className={styles.documentHeading}><span className={styles.eyebrow}>SALES DOCUMENT</span><h1>Quotation</h1><span className={`${styles.status} ${isDraft ? styles.draft : ""}`}>{quotation.status.replaceAll("_", " ")}</span>{template.name && <small className={styles.templateLabel}>{template.name}{template.version ? ` · v${template.version}` : ""}</small>}</div></header>
       {isDraft && <div className={styles.draftNotice} role="note">Draft preview · This quotation has not been sent to the client.</div>}
       <section className={styles.metaGrid} aria-label="Quotation details"><div><span>Quotation number</span><b>{quotation.quotation_number}</b></div><div><span>Issue date</span><b>{dateLabel(quotation.issue_date)}</b></div><div><span>Valid until</span><b>{dateLabel(quotation.valid_until)}</b></div>{quotation.purchase_order_number && <div><span>PO / reference</span><b>{quotation.purchase_order_number}</b></div>}</section>
-      <section className={styles.parties}><div><span>FROM</span><h2>{organization?.legal_name || organization?.name || "Let’s Go Digitals"}</h2><p>Let’s Go Digitals workspace</p></div><div><span>PREPARED FOR</span><h2>{client?.name ?? "Client"}</h2><p>Client billing details can be completed in the client profile.</p></div></section>
+      <section className={styles.parties}><div><span>FROM</span><h2>{(typeof quotation.seller_details_snapshot === "object" && quotation.seller_details_snapshot !== null && "legal_name" in quotation.seller_details_snapshot && typeof quotation.seller_details_snapshot.legal_name === "string" ? quotation.seller_details_snapshot.legal_name : "") || organization?.legal_name || organization?.name || "Let’s Go Digitals"}</h2><p className={styles.partyDetails}>{sellerLines.join("\n") || "Company billing profile is not configured."}</p></div><div><span>PREPARED FOR</span><h2>{(typeof quotation.buyer_details_snapshot === "object" && quotation.buyer_details_snapshot !== null && "billing_name" in quotation.buyer_details_snapshot && typeof quotation.buyer_details_snapshot.billing_name === "string" ? quotation.buyer_details_snapshot.billing_name : "") || client?.name || "Client"}</h2><p className={styles.partyDetails}>{buyerLines.join("\n") || "Client billing details are not configured."}</p></div></section>
       {customFields.length > 0 && <section className={styles.customFields} aria-label="Additional quotation details">{customFields.map((field, index) => <div key={`${field.label}-${index}`}><span>{field.label}</span><b>{field.value}</b></div>)}</section>}
       <section className={styles.items} aria-label="Quotation line items"><div className={styles.tableScroll}><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>{lineItems.length ? lineItems.map((item) => <tr key={item.id}><td><b>{item.description}</b>{template.groupLineItems && item.group_name && <small>{item.group_name}</small>}</td><td>{Number(item.quantity).toLocaleString("en-IN")} {item.unit}</td><td>{money(Number(item.unit_price), quotation.currency)}</td><td>{money(Number(item.line_total), quotation.currency)}</td></tr>) : <tr><td colSpan={4}>No line items are available for this quotation.</td></tr>}</tbody></table></div></section>
       {(quotation.document_notes || (template.showTerms && quotation.document_terms)) && <section className={styles.notes}>{quotation.document_notes && <div><h2>Notes</h2><p>{quotation.document_notes}</p></div>}{template.showTerms && quotation.document_terms && <div><h2>Terms & conditions</h2><p>{quotation.document_terms}</p></div>}</section>}

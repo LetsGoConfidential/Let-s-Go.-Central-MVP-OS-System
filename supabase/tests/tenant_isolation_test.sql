@@ -1,6 +1,6 @@
 begin;
 
-select plan(318);
+select plan(334);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -2099,6 +2099,78 @@ select ok(exists (
   select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
     and entity_type = 'integrations' and entity_id = '73000000-0000-4000-8000-000000000001' and action = 'update'
 ), 'Slack disconnect is recorded in the tenant audit log');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select lives_ok($$insert into public.organization_billing_profiles
+  (organization_id, legal_name, address, gstin, pan, email, phone, bank_name, account_holder, account_number, ifsc, upi_id, payment_instructions)
+  values ('20000000-0000-4000-8000-000000000001', 'Let’s Go Digitals Pvt Ltd', 'Ahmedabad, Gujarat', '24ABCDE1234F1Z5', 'ABCDE1234F', 'billing@example.test', '+91 12345 67890', 'Test Bank', 'Let’s Go Digitals', 'TEST-ACCOUNT-009', 'TEST0000123', 'billing@example.test', 'Include invoice number')
+  on conflict (organization_id) do update set legal_name = excluded.legal_name, address = excluded.address,
+    gstin = excluded.gstin, pan = excluded.pan, email = excluded.email, phone = excluded.phone,
+    bank_name = excluded.bank_name, account_holder = excluded.account_holder, account_number = excluded.account_number,
+    ifsc = excluded.ifsc, upi_id = excluded.upi_id, payment_instructions = excluded.payment_instructions$$,
+  'Finance owner can create a private organization billing profile');
+select lives_ok($$insert into public.client_billing_profiles (organization_id, client_id, billing_name, address, gstin, email)
+  values ('20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS Client Billing Ltd', 'Surat, Gujarat', '24CLIENT1234F1Z5', 'ap@example.test')$$,
+  'Finance owner can create a private client billing profile');
+select results_eq($$select count(*)::bigint from public.organization_billing_profiles where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (1::bigint)$$, 'Finance owner can read its organization billing profile');
+select ok(exists (select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+  and entity_type = 'organization_billing_profiles' and changes::text like '%account_number%'
+  and changes::text not like '%TEST-ACCOUNT-009%'), 'Billing profile edits are audited by changed field without recording bank values');
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select results_eq($$select count(*)::bigint from public.organization_billing_profiles where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$, 'Non-finance member cannot read bank or tax profile data');
+select results_eq($$select count(*)::bigint from public.client_billing_profiles where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$, 'Non-finance member cannot read client tax profile data');
+select results_eq($$select count(*)::bigint from public.invoices where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$, 'Non-finance member cannot read invoice party snapshots');
+select results_eq($$select count(*)::bigint from public.quotations where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$, 'Non-finance member cannot read quotation party snapshots');
+select results_eq($$select
+  (select count(*)::bigint from public.invoice_items where organization_id = '20000000-0000-4000-8000-000000000001'),
+  (select count(*)::bigint from public.invoice_payments where organization_id = '20000000-0000-4000-8000-000000000001'),
+  (select count(*)::bigint from public.invoice_credits where organization_id = '20000000-0000-4000-8000-000000000001'),
+  (select count(*)::bigint from public.invoice_refunds where organization_id = '20000000-0000-4000-8000-000000000001'),
+  (select count(*)::bigint from public.quotation_items where organization_id = '20000000-0000-4000-8000-000000000001')$$,
+  $$values (0::bigint, 0::bigint, 0::bigint, 0::bigint, 0::bigint)$$,
+  'Non-finance member cannot read finance line items or ledger records');
+select results_eq($$select count(*)::bigint from public.expenses where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$, 'Non-finance member cannot read organization expenses');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select set_config('test.billing_invoice_id', public.create_invoice_document_from_template(
+  '20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS-BILLING-SNAPSHOT-001', 'INR', 0,
+  current_date, current_date + 7, '[{"description":"Profile snapshot service","quantity":1,"unit":"unit","unit_price":100}]'::jsonb,
+  '', '[]'::jsonb, '', '', 'Authorised signatory', null
+)::text, true);
+select results_eq($$select seller_details_snapshot ->> 'account_number', buyer_details_snapshot ->> 'gstin'
+  from public.invoices where id = current_setting('test.billing_invoice_id')::uuid$$,
+  $$values ('TEST-ACCOUNT-009'::text, '24CLIENT1234F1Z5'::text)$$,
+  'New draft invoice captures seller bank details and the selected client GSTIN');
+select ok(not exists (select 1 from public.audit_logs where entity_type = 'invoices'
+  and entity_id = current_setting('test.billing_invoice_id') and changes::text like '%TEST-ACCOUNT-009%'),
+  'Generic invoice audit payload excludes private bank account snapshots');
+select throws_ok($$update public.invoices set status = 'sent',
+  seller_details_snapshot = jsonb_set(seller_details_snapshot, '{account_number}', '"CHANGED"')
+  where id = current_setting('test.billing_invoice_id')::uuid$$,
+  '22023', 'Issued document billing details cannot be changed', 'Issuing a document cannot replace its captured billing details');
+select set_config('test.billing_quote_id', public.create_quotation_document_from_template(
+  '20000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001', 'RLS-BILLING-QUOTE-001', 'INR', 0,
+  current_date, current_date + 14, '[{"description":"Quoted service","quantity":1,"unit":"unit","unit_price":100}]'::jsonb,
+  '', '[]'::jsonb, '', '', 'Authorised signatory', null
+)::text, true);
+select ok(public.transition_quotation('20000000-0000-4000-8000-000000000001', current_setting('test.billing_quote_id')::uuid, 'send'),
+  'Billing profile quotation can be sent');
+select ok(public.transition_quotation('20000000-0000-4000-8000-000000000001', current_setting('test.billing_quote_id')::uuid, 'accept'),
+  'Billing profile quotation can be accepted');
+select set_config('test.billing_converted_invoice_id', public.convert_quotation_to_invoice(
+  '20000000-0000-4000-8000-000000000001', current_setting('test.billing_quote_id')::uuid,
+  'RLS-BILLING-CONVERTED-001', current_date, current_date + 7
+)::text, true);
+select results_eq($$select seller_details_snapshot ->> 'account_number', buyer_details_snapshot ->> 'gstin'
+  from public.invoices where id = current_setting('test.billing_converted_invoice_id')::uuid$$,
+  $$values ('TEST-ACCOUNT-009'::text, '24CLIENT1234F1Z5'::text)$$,
+  'Quote conversion preserves the original party snapshots');
 
 select * from finish();
 rollback;

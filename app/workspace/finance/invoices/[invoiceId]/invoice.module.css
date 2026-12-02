@@ -6,3 +6,5 @@
 .customFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:0 0 22px}.customFields>div{display:grid;gap:5px;padding:11px 13px;border:1px solid #e8edf3;border-left:3px solid var(--template-accent);border-radius:7px}.customFields span{color:#8995a5;font-size:8px;font-weight:800;letter-spacing:.8px;text-transform:uppercase}.customFields b{color:#354258;font-size:10px;overflow-wrap:anywhere}
 .editorial{border-top:8px solid var(--template-accent)}.editorial .documentHeading h1{font-size:32px;letter-spacing:-1.2px}.editorial .parties>div{border-top:2px solid var(--template-accent)}
 .formal{border-radius:2px;border-color:#cbd2dc}.formal .header{border-bottom:2px solid #263348}.formal .items th{background:#263348;color:#fff;border-top-color:var(--template-accent)}.formal .parties>div{border-radius:2px;background:#fff}
+
+.partyDetails{white-space:pre-line;overflow-wrap:anywhere}

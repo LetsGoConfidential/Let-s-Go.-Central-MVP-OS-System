@@ -29,6 +29,8 @@ type Invoice = {
   signature_label: string;
   custom_fields: unknown;
   document_template_snapshot: unknown;
+  seller_details_snapshot: unknown;
+  buyer_details_snapshot: unknown;
 };
 type ClientOption = { id: string; name: string; status: string };
 type LineItem = { id: string; group_name: string; description: string; quantity: number; unit: string; unit_price: number; line_total: number };
@@ -41,6 +43,12 @@ function money(value: number, currency: string) {
 function dateLabel(value: string | null) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function snapshotLines(value: unknown, fields: [string, string][]) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  const record = value as Record<string, unknown>;
+  return fields.flatMap(([key, label]) => typeof record[key] === "string" && record[key].trim() ? [`${label}: ${record[key].trim()}`] : []);
 }
 
 export default async function InvoicePreviewPage({
@@ -68,7 +76,7 @@ export default async function InvoicePreviewPage({
   if (!hasFinanceAccess) redirect(`/workspace/finance?organization=${encodeURIComponent(membership.organization_id)}&error=forbidden`);
 
   const { data: rawInvoice } = await supabase.from("invoices").select(
-    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot",
+    "id,organization_id,client_id,invoice_number,status,currency,subtotal,tax,total,credit_total,amount_paid,issue_date,due_date,purchase_order_number,document_notes,document_terms,signature_label,custom_fields,document_template_snapshot,seller_details_snapshot,buyer_details_snapshot",
   ).eq("id", invoiceId).eq("organization_id", membership.organization_id).maybeSingle();
   if (!rawInvoice) notFound();
   const invoice = rawInvoice as Invoice;
@@ -90,6 +98,9 @@ export default async function InvoicePreviewPage({
   const isDraft = invoice.status === "draft";
   const template = readFinanceTemplate(invoice.document_template_snapshot);
   const templateClass = template.style === "editorial" ? styles.editorial : template.style === "formal" ? styles.formal : "";
+  const sellerLines = snapshotLines(invoice.seller_details_snapshot, [["address", "Address"], ["gstin", "GSTIN"], ["pan", "PAN"], ["email", "Email"], ["phone", "Phone"]]);
+  const buyerLines = snapshotLines(invoice.buyer_details_snapshot, [["address", "Address"], ["gstin", "GSTIN"], ["pan", "PAN"], ["email", "Email"], ["phone", "Phone"]]);
+  const paymentLines = snapshotLines(invoice.seller_details_snapshot, [["bank_name", "Bank"], ["account_holder", "Account holder"], ["account_number", "Account number"], ["ifsc", "IFSC"], ["upi_id", "UPI ID"], ["payment_instructions", "Instructions"]]);
 
   return <main className={styles.page}>
     <nav className={styles.actions} aria-label="Invoice actions">
@@ -142,8 +153,8 @@ export default async function InvoicePreviewPage({
       </section>
 
       <section className={styles.parties}>
-        <div><span>FROM</span><h2>{organization?.legal_name || organization?.name || "Let’s Go Digitals"}</h2><p>Let’s Go Digitals workspace</p></div>
-        <div><span>BILL TO</span><h2>{client?.name ?? "Client"}</h2><p>Client billing details can be completed in the client profile.</p></div>
+        <div><span>FROM</span><h2>{(typeof invoice.seller_details_snapshot === "object" && invoice.seller_details_snapshot !== null && "legal_name" in invoice.seller_details_snapshot && typeof invoice.seller_details_snapshot.legal_name === "string" ? invoice.seller_details_snapshot.legal_name : "") || organization?.legal_name || organization?.name || "Let’s Go Digitals"}</h2><p className={styles.partyDetails}>{sellerLines.join("\n") || "Company billing profile is not configured."}</p></div>
+        <div><span>BILL TO</span><h2>{(typeof invoice.buyer_details_snapshot === "object" && invoice.buyer_details_snapshot !== null && "billing_name" in invoice.buyer_details_snapshot && typeof invoice.buyer_details_snapshot.billing_name === "string" ? invoice.buyer_details_snapshot.billing_name : "") || client?.name || "Client"}</h2><p className={styles.partyDetails}>{buyerLines.join("\n") || "Client billing details are not configured."}</p></div>
       </section>
 
       {customFields.length > 0 && <section className={styles.customFields} aria-label="Additional invoice details">{customFields.map((field, index) => <div key={`${field.label}-${index}`}><span>{field.label}</span><b>{field.value}</b></div>)}</section>}
@@ -168,7 +179,7 @@ export default async function InvoicePreviewPage({
       <section className={styles.bottom}>
         <div className={styles.paymentNote}>
           <span>PAYMENT SUMMARY</span>
-          <p>Payment methods and bank instructions have not been configured for this workspace.</p>
+          <p className={styles.partyDetails}>{paymentLines.join("\n") || "Payment methods have not been configured for this workspace."}</p>
           {invoice.status === "paid" && <b>Payment recorded as paid.</b>}
         </div>
         <dl className={styles.totals}>

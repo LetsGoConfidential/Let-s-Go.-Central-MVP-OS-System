@@ -117,6 +117,59 @@ export async function createInvoice(formData: FormData) {
   redirect(`/workspace/finance?organization=${encodeURIComponent(organizationId)}&created=invoice`);
 }
 
+export async function saveOrganizationBillingProfile(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const legalName = String(formData.get("legal_name") ?? "").trim();
+  const address = String(formData.get("address") ?? "").trim();
+  const gstin = String(formData.get("gstin") ?? "").trim().toUpperCase();
+  const pan = String(formData.get("pan") ?? "").trim().toUpperCase();
+  const email = String(formData.get("email") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const bankName = String(formData.get("bank_name") ?? "").trim();
+  const accountHolder = String(formData.get("account_holder") ?? "").trim();
+  const accountNumber = String(formData.get("account_number") ?? "").trim();
+  const ifsc = String(formData.get("ifsc") ?? "").trim().toUpperCase();
+  const upiId = String(formData.get("upi_id") ?? "").trim();
+  const paymentInstructions = String(formData.get("payment_instructions") ?? "").trim();
+  const signatureLabel = String(formData.get("signature_label") ?? "Authorised signatory").trim();
+  if (!organizationId || legalName.length < 2 || legalName.length > 160 || address.length > 1000
+    || gstin.length > 20 || pan.length > 20 || email.length > 254 || phone.length > 40
+    || bankName.length > 120 || accountHolder.length > 160 || accountNumber.length > 40
+    || ifsc.length > 20 || upiId.length > 100 || paymentInstructions.length > 1000 || signatureLabel.length > 80) fail(organizationId);
+  const supabase = await authorizedFinanceClient(organizationId);
+  const { error } = await supabase.from("organization_billing_profiles").upsert({
+    organization_id: organizationId, legal_name: legalName, address, gstin, pan, email, phone,
+    bank_name: bankName, account_holder: accountHolder, account_number: accountNumber, ifsc,
+    upi_id: upiId, payment_instructions: paymentInstructions, signature_label: signatureLabel,
+  }, { onConflict: "organization_id" });
+  if (error) fail(organizationId, "save");
+  revalidatePath("/workspace/finance");
+  revalidatePath("/workspace/finance/billing-settings");
+  redirect(`/workspace/finance/billing-settings?organization=${encodeURIComponent(organizationId)}&saved=seller`);
+}
+
+export async function saveClientBillingProfile(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const clientId = String(formData.get("client_id") ?? "");
+  const billingName = String(formData.get("billing_name") ?? "").trim();
+  const address = String(formData.get("address") ?? "").trim();
+  const gstin = String(formData.get("gstin") ?? "").trim().toUpperCase();
+  const pan = String(formData.get("pan") ?? "").trim().toUpperCase();
+  const email = String(formData.get("email") ?? "").trim();
+  const phone = String(formData.get("phone") ?? "").trim();
+  const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (!validUuid.test(organizationId) || !validUuid.test(clientId) || billingName.length < 2 || billingName.length > 160
+    || address.length > 1000 || gstin.length > 20 || pan.length > 20 || email.length > 254 || phone.length > 40) fail(organizationId);
+  const supabase = await authorizedFinanceClient(organizationId);
+  const { error } = await supabase.from("client_billing_profiles").upsert({
+    organization_id: organizationId, client_id: clientId, billing_name: billingName, address, gstin, pan, email, phone,
+  }, { onConflict: "organization_id,client_id" });
+  if (error) fail(organizationId, "save");
+  revalidatePath("/workspace/finance");
+  revalidatePath("/workspace/finance/billing-settings");
+  redirect(`/workspace/finance/billing-settings?organization=${encodeURIComponent(organizationId)}&saved=client`);
+}
+
 export async function updateInvoiceDraft(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const invoiceId = String(formData.get("invoice_id") ?? "");
