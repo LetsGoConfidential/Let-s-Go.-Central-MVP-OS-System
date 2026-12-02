@@ -13,6 +13,12 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const organizationId = url.searchParams.get("organization") ?? "";
   const department = url.searchParams.get("department")?.trim().slice(0, 80) ?? "";
+  const requestedDays = Number(url.searchParams.get("days"));
+  const days = [30, 90, 365].includes(requestedDays) ? requestedDays : 90;
+  const reportEndDate = new Date().toISOString().slice(0, 10);
+  const reportStartDateValue = new Date(`${reportEndDate}T12:00:00Z`);
+  reportStartDateValue.setUTCDate(reportStartDateValue.getUTCDate() - days);
+  const reportStartDate = reportStartDateValue.toISOString().slice(0, 10);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)) {
     return new Response("Organization is required", { status: 400 });
   }
@@ -24,7 +30,10 @@ export async function GET(request: Request) {
 
   let query = supabase.from("employee_kpi_goals")
     .select("member_id,title,target,actual_value,unit,department_snapshot,period_start,period_end")
-    .eq("organization_id", organizationId).order("department_snapshot").order("member_id").order("period_start", { ascending: false });
+    .eq("organization_id", organizationId)
+    .lte("period_start", reportEndDate)
+    .gte("period_end", reportStartDate)
+    .order("department_snapshot").order("member_id").order("period_start", { ascending: false });
   if (department && department !== "Unassigned") query = query.eq("department_snapshot", department);
   if (department === "Unassigned") query = query.eq("department_snapshot", "");
   const { data: goals, error } = await query;
