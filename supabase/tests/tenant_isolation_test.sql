@@ -1474,7 +1474,7 @@ select throws_ok(
   'Attendance grace period is bounded to 180 minutes'
 );
 
-set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
 
 select throws_ok(
   $$select public.save_attendance_policy('20000000-0000-4000-8000-000000000001', 5)$$,
@@ -1656,9 +1656,9 @@ select ok(
 );
 
 select is(
-  (select count(*)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002'),
+  (select count(*)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and weekday = 1 and effective_from = current_date),
   1,
-  'Employee can read their own shift schedule'
+  'Employee can read their own weekday shift schedule'
 );
 
 select is(
