@@ -1,6 +1,6 @@
 begin;
 
-select plan(445);
+select plan(447);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -191,6 +191,25 @@ from public.organizations o where o.id = '20000000-0000-4000-8000-000000000001';
 
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+
+select throws_ok(
+  $$select public.run_task_automation(
+    '20000000-0000-4000-8000-000000000001',
+    '74000000-0000-4000-8000-000000000002',
+    'RLS-AUTO-CROSS-TENANT-RUN-0001'
+  )$$,
+  'P0001', 'Workspace permission required',
+  'Tenant B owner cannot run a task automation in Tenant A'
+);
+select throws_ok(
+  $$select public.retry_automation_run(
+    '20000000-0000-4000-8000-000000000001',
+    '75000000-0000-4000-8000-000000000002',
+    'RLS-AUTO-CROSS-TENANT-RETRY-001'
+  )$$,
+  'P0001', 'Workspace permission required',
+  'Tenant B owner cannot retry an automation run in Tenant A'
+);
 
 select public.submit_content_review(
   '20000000-0000-4000-8000-000000000002',
