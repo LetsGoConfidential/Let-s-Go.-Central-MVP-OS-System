@@ -1,6 +1,6 @@
 begin;
 
-select plan(451);
+select plan(455);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -665,6 +665,18 @@ select results_eq(
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
+select throws_ok(
+  $$select * from public.report_summary('20000000-0000-4000-8000-000000000001', 90)$$,
+  '42501', 'Workspace reporting permission required',
+  'Read-only employees cannot call organization-wide reporting summaries'
+);
+
+select throws_ok(
+  $$select * from public.report_team_workload('20000000-0000-4000-8000-000000000001')$$,
+  '42501', 'Workspace reporting permission required',
+  'Read-only employees cannot call team workload reporting'
+);
+
 select results_eq(
   $$select title::text from public.employee_kpi_goals where member_id = '10000000-0000-4000-8000-000000000002'$$,
   $$values ('RLS Tenant A monthly tasks'::text)$$,
@@ -1057,6 +1069,16 @@ select results_eq(
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+
+select lives_ok(
+  $$select * from public.report_summary('20000000-0000-4000-8000-000000000001', 90)$$,
+  'Workspace managers can call organization reporting summaries'
+);
+
+select lives_ok(
+  $$select * from public.report_team_workload('20000000-0000-4000-8000-000000000001')$$,
+  'Workspace managers can call team workload reporting'
+);
 
 select results_eq(
   $$select count(*)::bigint from public.leave_requests where organization_id = '20000000-0000-4000-8000-000000000001'$$,

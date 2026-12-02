@@ -21,6 +21,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const membership = memberships.find((item) => item.organization_id === params.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
+  const { data: canViewReports, error: reportAccessError } = await supabase.rpc("has_org_permission", {
+    target_org: organizationId,
+    permission_key: "workspace.write",
+  });
+  if (reportAccessError || !canViewReports) redirect(`/workspace?organization=${organizationId}`);
   const [{ data: summaryRows, error: summaryError }, { data: workloadRows, error: workloadError }, { data: canViewPerformance }] = await Promise.all([
     supabase.rpc("report_summary", { target_org: organizationId, days_back: days }),
     supabase.rpc("report_team_workload", { target_org: organizationId }),
