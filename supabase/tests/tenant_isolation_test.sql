@@ -1,6 +1,6 @@
 begin;
 
-select plan(409);
+select plan(417);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -770,6 +770,32 @@ insert into public.role_assignments (organization_id, user_id, role_id)
 values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', current_setting('test.content_role_id')::uuid);
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select is(
+  public.can_manage_content_assets('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'RLS production assigned content A')),
+  true,
+  'Assigned production contributor can manage draft media'
+);
+select lives_ok(
+  $$insert into public.content_item_assets (id, organization_id, content_item_id, storage_path, original_filename, mime_type, size_bytes, uploaded_by)
+    select '79000000-0000-4000-8000-000000000001', item.organization_id, item.id,
+      item.organization_id::text || '/' || item.id::text || '/creative-preview.png',
+      'creative-preview.png', 'image/png', 512, '10000000-0000-4000-8000-000000000005'
+    from public.content_items item where item.title = 'RLS production assigned content A' returning id$$,
+  'Assigned production contributor can attach a media file to their draft'
+);
+select results_eq(
+  $$insert into storage.objects (bucket_id, name) values ('content-assets', (select storage_path from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001')) returning name::text$$,
+  $$select storage_path::text from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
+  'Private storage accepts an asset only after its tenant-scoped metadata exists'
+);
+select throws_ok(
+  $$insert into public.content_item_assets (organization_id, content_item_id, storage_path, original_filename, mime_type, size_bytes, uploaded_by)
+    select item.organization_id, item.id, item.organization_id::text || '/' || item.id::text || '/coworker.png',
+      'coworker.png', 'image/png', 512, '10000000-0000-4000-8000-000000000005'
+    from public.content_items item where item.title = 'RLS fixture content A' returning id$$,
+  '42501', null,
+  'Production contributor cannot attach media to a coworker content item'
+);
 select lives_ok(
   $$select public.update_assigned_content('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'RLS production assigned content A'), 'Production copy updated', 'video', 'Instagram', 'Approved caption draft', false)$$,
   'Production contributor can edit copy on their assigned draft'
@@ -803,7 +829,32 @@ select throws_ok(
   '22023', 'A reviewer must request changes before this content can be edited',
   'Submitted content stays locked until a reviewer requests changes'
 );
+select throws_ok(
+  $$insert into public.content_item_assets (organization_id, content_item_id, storage_path, original_filename, mime_type, size_bytes, uploaded_by)
+    select item.organization_id, item.id, item.organization_id::text || '/' || item.id::text || '/locked.png',
+      'locked.png', 'image/png', 512, '10000000-0000-4000-8000-000000000005'
+    from public.content_items item where item.title = 'Production copy ready for review' returning id$$,
+  '42501', null,
+  'Assigned content cannot add media while awaiting a review decision'
+);
+select results_eq(
+  $$select count(*)::bigint from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
+  $$values (1::bigint)$$,
+  'Production owner can still read media on their assigned content after submission'
+);
 
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select results_eq(
+  $$select count(*)::bigint from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$,
+  'Other same-tenant members cannot read media linked to assigned production content'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select results_eq(
+  $$select count(*)::bigint from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
+  $$values (0::bigint)$$,
+  'Other tenants cannot read media linked to a content item'
+);
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 select results_eq(
   $$select id::text from public.profiles where id in ('10000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000004') order by id$$,

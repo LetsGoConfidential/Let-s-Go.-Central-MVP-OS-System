@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -7,6 +8,23 @@ import { dateAtNineInZoneToIso } from "@/lib/dates";
 import { isOneOf } from "@/lib/validation";
 
 const contentStatuses = ["draft", "review", "approved", "scheduled", "published"] as const;
+const maximumAssetSize = 50 * 1024 * 1024;
+const allowedAssetTypes = new Set([
+  "application/pdf", "image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4", "video/quicktime",
+]);
+
+function detailPath(organizationId: string, itemId: string) {
+  return `/workspace/content/${encodeURIComponent(itemId)}?organization=${encodeURIComponent(organizationId)}`;
+}
+
+async function assetWriter(organizationId: string, itemId: string) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: allowed } = await supabase.rpc("can_manage_content_assets", { target_org: organizationId, target_item: itemId });
+  if (!allowed) redirect(`${detailPath(organizationId, itemId)}&error=asset_forbidden`);
+  return { supabase, user };
+}
 
 async function writer(organizationId: string) {
   const supabase = await createClient();
@@ -183,4 +201,59 @@ export async function submitContentReview(formData: FormData) {
   if (error) redirect(`${target}&error=review_save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/content"); revalidatePath(`/workspace/content/${itemId}`);
   redirect(`${target}&reviewed=1`);
+}
+
+export async function uploadContentAsset(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const itemId = String(formData.get("item_id") ?? "");
+  const target = detailPath(organizationId, itemId);
+  if (!organizationId || !itemId) redirect(`${target}&error=asset_invalid`);
+  const { supabase, user } = await assetWriter(organizationId, itemId);
+  const candidate = formData.get("file");
+  if (!(candidate instanceof File) || candidate.size <= 0 || candidate.size > maximumAssetSize || !allowedAssetTypes.has(candidate.type)) {
+    redirect(`${target}&error=asset_file`);
+  }
+  const originalFilename = candidate.name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 180) || "asset";
+  const safeName = originalFilename.normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^\.+/, "").slice(-120) || "asset";
+  const storagePath = `${organizationId}/${itemId}/${randomUUID()}-${safeName}`;
+  const { data: asset, error: metadataError } = await supabase.from("content_item_assets").insert({
+    organization_id: organizationId,
+    content_item_id: itemId,
+    storage_path: storagePath,
+    original_filename: originalFilename,
+    mime_type: candidate.type,
+    size_bytes: candidate.size,
+    uploaded_by: user.id,
+  }).select("id").single();
+  if (metadataError || !asset) redirect(`${target}&error=asset_save`);
+  const { error: storageError } = await supabase.storage.from("content-assets").upload(storagePath, candidate, {
+    contentType: candidate.type,
+    cacheControl: "3600",
+    upsert: false,
+  });
+  if (storageError) {
+    await supabase.from("content_item_assets").delete().eq("organization_id", organizationId).eq("id", asset.id);
+    redirect(`${target}&error=asset_upload`);
+  }
+  revalidatePath("/workspace/content");
+  revalidatePath(`/workspace/content/${itemId}`);
+  redirect(`${target}&assetUploaded=1`);
+}
+
+export async function deleteContentAsset(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const itemId = String(formData.get("item_id") ?? "");
+  const assetId = String(formData.get("asset_id") ?? "");
+  const target = detailPath(organizationId, itemId);
+  if (!organizationId || !itemId || !assetId) redirect(`${target}&error=asset_invalid`);
+  const { supabase } = await assetWriter(organizationId, itemId);
+  const { data: asset } = await supabase.from("content_item_assets").select("id,storage_path").eq("organization_id", organizationId).eq("content_item_id", itemId).eq("id", assetId).maybeSingle();
+  if (!asset) redirect(`${target}&error=asset_missing`);
+  const { error: storageError } = await supabase.storage.from("content-assets").remove([asset.storage_path]);
+  if (storageError) redirect(`${target}&error=asset_delete`);
+  const { error: metadataError } = await supabase.from("content_item_assets").delete().eq("organization_id", organizationId).eq("content_item_id", itemId).eq("id", assetId);
+  if (metadataError) redirect(`${target}&error=asset_delete`);
+  revalidatePath("/workspace/content");
+  revalidatePath(`/workspace/content/${itemId}`);
+  redirect(`${target}&assetDeleted=1`);
 }
