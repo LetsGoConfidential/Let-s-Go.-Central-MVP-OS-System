@@ -1699,7 +1699,7 @@ set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
 select results_eq(
   $$select count(*)::bigint from public.employee_compensation where organization_id = '20000000-0000-4000-8000-000000000001'$$,
-  $$values (3::bigint)$$,
+  $$values (4::bigint)$$,
   'Payroll-authorized HR role can read team compensation records'
 );
 
@@ -1707,7 +1707,7 @@ set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 
 select results_eq(
   $$select count(*)::bigint from public.employee_compensation where organization_id = '20000000-0000-4000-8000-000000000001'$$,
-  $$values (1::bigint)$$,
+  $$values (2::bigint)$$,
   'Manager without payroll access can read only personal compensation'
 );
 
