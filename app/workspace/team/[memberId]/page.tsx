@@ -57,8 +57,11 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   const reviewsQuery = canManage ? supabase.from("team_performance_reviews").select("id,author_id,updated_by,period_start,delivery_score,communication_score,ownership_score,client_care_score,highlights,growth_focus,manager_notes,created_at,updated_at").eq("organization_id", organizationId).eq("member_id", memberId).order("period_start", { ascending: false }).limit(12) : Promise.resolve({ data: [] });
   const [{ data: reviews }, { data: kpiGoals }] = await Promise.all([
     reviewsQuery,
-    supabase.from("employee_kpi_goals").select("id,metric_key,title,target,actual_value,unit,department_snapshot,period_start,period_end,updated_at").eq("organization_id", organizationId).eq("member_id", memberId).order("period_start", { ascending: false }),
+    supabase.from("employee_kpi_goals").select("id,metric_key,title,target,actual_value,unit,department_snapshot,definition_snapshot,source_snapshot,period_start,period_end,updated_at").eq("organization_id", organizationId).eq("member_id", memberId).order("period_start", { ascending: false }),
   ]);
+  const { data: organizationKpiTemplates } = member.department
+    ? await supabase.from("organization_kpi_templates").select("id,title,definition,source,unit,default_target").eq("organization_id", organizationId).eq("department", member.department).eq("active", true).order("title")
+    : { data: [] };
   const goalIds = (kpiGoals ?? []).map((goal) => goal.id);
   const { data: kpiUpdates } = goalIds.length
     ? await supabase.from("employee_kpi_updates").select("id,goal_id,actual_value,evidence,actor_id,created_at").eq("organization_id", organizationId).in("goal_id", goalIds).order("created_at", { ascending: false }).limit(100)
@@ -97,7 +100,20 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   const selectedMonth = validMonth(query.month) ?? currentMonth(org.timezone);
   const reviewForMonth = (reviews ?? []).find((review) => review.period_start === `${selectedMonth}-01`);
   const name = profile?.full_name || "Team member";
-  const departmentKpiTemplates = getTeamKpiTemplates(member.department);
+  const departmentKpiTemplates = [
+    ...getTeamKpiTemplates(member.department),
+    ...(organizationKpiTemplates ?? []).map((template) => ({
+      id: `organization-${template.id}`,
+      templateId: template.id,
+      title: template.title,
+      metricKey: "custom" as const,
+      unit: template.unit,
+      defaultTarget: Number(template.default_target),
+      definition: template.definition,
+      source: template.source,
+      description: `${template.definition} Evidence source: ${template.source}.`,
+    })),
+  ];
   const target = `/workspace/team/${memberId}?organization=${organizationId}`;
   const errorMessage = query.error === "review-forbidden" ? "Your role cannot access private performance reviews." : query.error === "review-invalid" ? "Check the review month, member, and 1–5 ratings." : query.error === "review-save" ? "The review could not be saved. Please retry." : query.error === "kpi-forbidden" ? "Your role cannot manage employee KPI goals." : query.error === "kpi-invalid" ? "Check the goal, target, member, and date range." : query.error === "kpi-update-invalid" ? "Add a valid progress amount and at least 8 characters of evidence." : query.error === "kpi-update-save" ? "The progress update could not be saved. Please retry." : query.error === "kpi-save" ? "The KPI goal could not be saved. Please retry." : query.error ? "The team member details could not be saved." : null;
   const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: org.timezone }).format(new Date(value)) : "No due date";
@@ -122,6 +138,7 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
         <div className="kpi-goal-heading"><b>{goal.title}</b><span>{actualLabel} / {targetLabel}</span></div>
         <div className="kpi-progress"><span style={{ width: `${reached}%` }}/></div>
         <small>{goal.metric_key === "custom" ? `Manager-entered ${goal.unit} · ${goal.department_snapshot || "Department unassigned"}` : goal.metric_key === "tasks_completed" ? "Tasks completed within period" : goal.metric_key === "tasks_on_time" ? "Completed tasks with due dates finished on time" : "Won leads created within period"} · {goal.period_start} to {goal.period_end}</small>
+        {goal.definition_snapshot && <p className="kpi-goal-definition"><b>Definition:</b> {goal.definition_snapshot}<br/><b>Evidence source:</b> {goal.source_snapshot || "—"}</p>}
         {goal.metric_key === "custom" && <KpiProgressEditor organizationId={organizationId} memberId={memberId} goal={goal} canManage={Boolean(canManage)} updates={kpiUpdatesByGoal.get(goal.id) ?? []} actorNames={kpiActorNames}/>}
       </article>;
     })}</div> : <div className="empty-state lead-empty"><b>No KPI goals set yet</b><span>Managers can define goals for this department. Employees can see their own goals and progress.</span></div>}

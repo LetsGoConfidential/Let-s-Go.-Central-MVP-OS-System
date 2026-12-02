@@ -1,6 +1,6 @@
 begin;
 
-select plan(426);
+select plan(436);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -2705,6 +2705,79 @@ select throws_ok($$select public.save_leave_accrual_policy(
 select results_eq($$select public.save_leave_accrual_policy(
   '20000000-0000-4000-8000-000000000001', 2026, 'Annual', 12, 'monthly', '2026-01-01', false)$$,
   $$values (true)$$, 'HR can pause an accrued policy without changing its locked terms');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+set local request.jwt.claim.role = 'authenticated';
+select set_config('test.kpi_template_id', '72000000-0000-4000-8000-000000000001', true);
+insert into public.organization_kpi_templates (
+  id, organization_id, department, title, definition, source, unit, default_target
+) values (
+  current_setting('test.kpi_template_id')::uuid, '20000000-0000-4000-8000-000000000001', 'Concept', 'Qualified briefs delivered',
+  'Count briefs accepted by the creative director with all required sections complete.',
+  'Monthly creative review register', 'count', 12
+);
+select results_eq($$select department::text, unit::text, default_target::numeric
+  from public.organization_kpi_templates where id = current_setting('test.kpi_template_id')::uuid$$,
+  $$values ('Concept'::text, 'count'::text, 12::numeric)$$,
+  'Performance manager creates a tenant-scoped department KPI definition');
+set local role postgres;
+select is((select count(*)::integer from public.audit_logs
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'organization_kpi_templates'
+    and entity_id = current_setting('test.kpi_template_id')), 1,
+  'KPI template creation is audited');
+set local role authenticated;
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq($$select count(*)::integer from public.organization_kpi_templates
+  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (1)$$, 'Same-tenant employee can read active KPI templates');
+select throws_ok($$insert into public.organization_kpi_templates (
+  organization_id, department, title, definition, source, unit, default_target
+) values ('20000000-0000-4000-8000-000000000001', 'Production', 'Employee-created',
+  'This template is unauthorized.', 'Test register', 'count', 1)$$,
+  '42501', null, 'Employee cannot create organization KPI templates');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select results_eq($$select count(*)::integer from public.organization_kpi_templates
+  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0)$$, 'Other tenant cannot read KPI templates');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+update public.organization_kpi_templates set definition = 'Count accepted briefs with all approved sections.',
+  default_target = 14, updated_by = auth.uid()
+where id = current_setting('test.kpi_template_id')::uuid;
+select results_eq($$select definition::text, default_target::numeric
+  from public.organization_kpi_templates where id = current_setting('test.kpi_template_id')::uuid$$,
+  $$values ('Count accepted briefs with all approved sections.'::text, 14::numeric)$$,
+  'Performance manager can update a KPI definition and target');
+set local role postgres;
+select is((select count(*)::integer from public.audit_logs
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'organization_kpi_templates'
+    and entity_id = current_setting('test.kpi_template_id')), 2,
+  'KPI template edits create a second audit event');
+set local role authenticated;
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+update public.organization_kpi_templates set title = 'Unauthorized employee edit', updated_by = auth.uid()
+where id = current_setting('test.kpi_template_id')::uuid;
+select is((select count(*)::integer from public.organization_kpi_templates
+  where id = current_setting('test.kpi_template_id')::uuid and title = 'Qualified briefs delivered'), 1,
+  'Employee cannot modify organization KPI templates');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+update public.organization_kpi_templates set active = false, updated_by = auth.uid()
+where id = current_setting('test.kpi_template_id')::uuid;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq($$select count(*)::integer from public.organization_kpi_templates
+  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
+  $$values (0)$$, 'Deactivated KPI templates are hidden from employee assignment');
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select results_eq($$select count(*)::integer from public.organization_kpi_templates
+  where id = current_setting('test.kpi_template_id')::uuid and not active$$,
+  $$values (1)$$, 'Performance manager retains access to deactivated template definitions');
 
 select ok(not exists (
   select 1

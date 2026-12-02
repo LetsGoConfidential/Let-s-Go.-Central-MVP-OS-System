@@ -7,6 +7,10 @@ export type TeamKpiTemplate = {
   metricKey: KpiMetricKey;
   unit: KpiUnit;
   description: string;
+  templateId?: string;
+  defaultTarget?: number;
+  definition?: string;
+  source?: string;
 };
 
 const common: TeamKpiTemplate[] = [
