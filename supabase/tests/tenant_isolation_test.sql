@@ -1,6 +1,6 @@
 begin;
 
-select plan(392);
+select plan(398);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -1598,6 +1598,42 @@ select is(
   'Employee can read their own shift schedule'
 );
 
+select is(
+  public.save_employee_weekly_shift_schedule(
+    '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', current_date + 10,
+    '[{"weekday":0,"working_day":false},{"weekday":1,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":2,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":3,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":4,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":5,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":6,"working_day":false}]'::jsonb
+  ),
+  7,
+  'HR can save a complete seven-day employee roster in one operation'
+);
+
+select results_eq(
+  $$select count(*)::integer, count(*) filter (where not is_working_day)::integer, count(*) filter (where not is_working_day and starts_at is null and ends_at is null and break_minutes = 0)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and effective_from = current_date + 10$$,
+  $$values (7, 2, 2)$$,
+  'Weekly roster persists five workdays and explicit off days'
+);
+
+select is(
+  public.save_employee_weekly_shift_schedule(
+    '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', current_date + 10,
+    '[{"weekday":0,"working_day":false},{"weekday":1,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":2,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":3,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":4,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":5,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60},{"weekday":6,"working_day":false}]'::jsonb
+  ),
+  7,
+  'Saving the same effective roster again is safe'
+);
+
+select is(
+  (select count(*)::integer from public.employee_shift_schedules where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002' and effective_from = current_date + 10),
+  7,
+  'Repeated roster save updates the same seven days without duplicates'
+);
+
+select throws_ok(
+  $$select public.save_employee_weekly_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', current_date + 11, '[{"weekday":1,"working_day":true,"starts_at":"09:30","ends_at":"18:30","break_minutes":60}]'::jsonb)$$,
+  '22023', 'A complete seven-day shift roster is required',
+  'Incomplete weekly rosters are rejected atomically'
+);
+
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 
 select is(
@@ -1610,6 +1646,12 @@ select throws_ok(
   $$select public.save_employee_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 2, '09:30', '18:30', 60, current_date)$$,
   '42501', 'Not authorized to manage employee shifts',
   'Manager without HR attendance permission cannot change employee shifts'
+);
+
+select throws_ok(
+  $$select public.save_employee_weekly_shift_schedule('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', current_date, '[]'::jsonb)$$,
+  '42501', 'Not authorized to manage employee shifts',
+  'Manager without HR attendance permission cannot change weekly rosters'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';

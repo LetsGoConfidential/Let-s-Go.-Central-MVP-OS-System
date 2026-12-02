@@ -72,32 +72,52 @@ export async function reviewAttendanceCorrection(formData: FormData) {
   redirect(attendanceUrl(organizationId, "correctionReviewed", decision));
 }
 
-export async function saveEmployeeShiftSchedule(formData: FormData) {
+export async function saveEmployeeWeeklyShiftSchedule(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const memberId = String(formData.get("member_id") ?? "");
-  const weekday = Number(formData.get("weekday"));
-  const start = String(formData.get("starts_at") ?? "");
-  const end = String(formData.get("ends_at") ?? "");
-  const breakMinutes = Number(formData.get("break_minutes"));
   const effectiveFrom = String(formData.get("effective_from") ?? "");
+  let schedule: unknown;
+  try {
+    schedule = JSON.parse(String(formData.get("weekly_schedule") ?? ""));
+  } catch {
+    redirect(attendanceUrl(organizationId, "error", "shift-invalid"));
+  }
   const url = `/workspace/attendance?organization=${encodeURIComponent(organizationId)}`;
-  const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-  if (!organizationId || !memberId || !Number.isInteger(weekday) || weekday < 0 || weekday > 6
-    || !validTime(start) || !validTime(end) || end <= start || !Number.isInteger(breakMinutes)
-    || breakMinutes < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) {
+  if (!organizationId || !memberId || !Array.isArray(schedule) || schedule.length !== 7
+    || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) {
     redirect(`${url}&error=shift-invalid`);
+  }
+  const weekdays = new Set<number>();
+  const validTime = (value: unknown) => typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+  for (const entry of schedule) {
+    if (!entry || typeof entry !== "object" || !("weekday" in entry) || !("working_day" in entry)) {
+      redirect(`${url}&error=shift-invalid`);
+    }
+    const day = entry as { weekday: unknown; working_day: unknown; starts_at?: unknown; ends_at?: unknown; break_minutes?: unknown };
+    if (typeof day.weekday !== "number" || !Number.isInteger(day.weekday) || day.weekday < 0 || day.weekday > 6
+      || weekdays.has(day.weekday) || typeof day.working_day !== "boolean") {
+      redirect(`${url}&error=shift-invalid`);
+    }
+    weekdays.add(day.weekday);
+    if (day.working_day) {
+      const start = typeof day.starts_at === "string" ? day.starts_at : "";
+      const end = typeof day.ends_at === "string" ? day.ends_at : "";
+      if (!validTime(day.starts_at) || !validTime(day.ends_at) || end <= start
+        || typeof day.break_minutes !== "number" || !Number.isInteger(day.break_minutes)
+        || day.break_minutes < 0 || day.break_minutes > 720
+        || day.break_minutes >= (Date.parse(`1970-01-01T${end}:00Z`) - Date.parse(`1970-01-01T${start}:00Z`)) / 60000) {
+        redirect(`${url}&error=shift-invalid`);
+      }
+    }
   }
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { error } = await supabase.rpc("save_employee_shift_schedule", {
+  const { error } = await supabase.rpc("save_employee_weekly_shift_schedule", {
     target_org: organizationId,
     target_member: memberId,
-    target_weekday: weekday,
-    target_start: start,
-    target_end: end,
-    target_break_minutes: breakMinutes,
     target_effective_from: effectiveFrom,
+    target_schedule: schedule,
   });
   if (error) redirect(`${url}&error=${error.code === "42501" ? "forbidden" : "shift"}`);
   revalidatePath("/workspace/attendance");
