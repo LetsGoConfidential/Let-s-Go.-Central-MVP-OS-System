@@ -1,6 +1,6 @@
 begin;
 
-select plan(423);
+select plan(425);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -2036,6 +2036,16 @@ select is(
   false,
   'Payroll audit history does not expose pay amounts'
 );
+
+select ok(exists (
+  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'payroll_runs' and action = 'export'
+), 'Payroll-authorized HR can read payroll audit events');
+
+select ok(not exists (
+  select 1 from public.audit_logs where organization_id = '20000000-0000-4000-8000-000000000001'
+    and entity_type = 'invoices'
+), 'Payroll-authorized HR cannot read finance audit events');
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 

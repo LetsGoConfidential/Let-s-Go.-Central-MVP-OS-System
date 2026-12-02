@@ -49,6 +49,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const selfOnly = !canWrite && canUpdateOwnTasks;
   const canSeeWorkspaceOverview = Boolean(canWrite);
   const canManagePeople = Boolean(canManageAttendance || canManageLeave || canManagePayroll);
+  const canReadAudit = Boolean(canManageOrganization || canManagePeople);
   const departmentLabel = activeMembership.department?.trim();
   const isSalesDepartment = Boolean(departmentLabel?.toLowerCase().includes("sales"));
   const isProductionDepartment = Boolean(departmentLabel && ["production", "editor", "graphic"].some((term) => departmentLabel.toLowerCase().includes(term)));
@@ -118,7 +119,8 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
         <a className="nav-link" href={`/workspace/people?organization=${orgId}`}><Users size={17}/><span>{canManagePeople ? "Attendance & Payroll · HR" : "Attendance & Payroll"}</span></a>
         {(canWrite || canManageTeam) && <a className="nav-link" href={`/workspace/team?organization=${orgId}`}><Users size={17}/><span>Team &amp; KPIs</span></a>}
         {canManageFinance && <a className="nav-link" href={`/workspace/finance?organization=${orgId}`}><WalletCards size={17}/><span>Finance</span></a>}
-        {canWrite && <><a className="nav-link" href={`/workspace/documents?organization=${orgId}`}><BarChart3 size={17}/><span>Documents &amp; Reports</span></a><a className="nav-link" href={`/workspace/audit?organization=${orgId}`}><Activity size={17}/><span>Audit history</span></a><a className="nav-link" href={`/workspace/integrations?organization=${orgId}`}><Users size={17}/><span>Integrations</span></a><a className="nav-link" href={`/workspace/automations?organization=${orgId}`}><Activity size={17}/><span>Automations</span></a><a className="nav-link" href={`/workspace/ai?organization=${orgId}`}><Bot size={17}/><span>AI Command Center</span></a></>}
+        {canReadAudit && <a className="nav-link" href={`/workspace/audit?organization=${orgId}`}><Activity size={17}/><span>Audit history</span></a>}
+        {canWrite && <><a className="nav-link" href={`/workspace/documents?organization=${orgId}`}><BarChart3 size={17}/><span>Documents &amp; Reports</span></a><a className="nav-link" href={`/workspace/integrations?organization=${orgId}`}><Users size={17}/><span>Integrations</span></a><a className="nav-link" href={`/workspace/automations?organization=${orgId}`}><Activity size={17}/><span>Automations</span></a><a className="nav-link" href={`/workspace/ai?organization=${orgId}`}><Bot size={17}/><span>AI Command Center</span></a></>}
       </nav>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{activeMembership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline">↗</button></form></div></div>
     </aside>
