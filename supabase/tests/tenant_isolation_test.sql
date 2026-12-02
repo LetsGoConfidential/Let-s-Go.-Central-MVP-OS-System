@@ -1,6 +1,6 @@
 begin;
 
-select plan(417);
+select plan(422);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -789,6 +789,12 @@ select results_eq(
   $$select storage_path::text from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
   'Private storage accepts an asset only after its tenant-scoped metadata exists'
 );
+select set_config('test.content_asset_path', (select storage_path from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'), true);
+select results_eq(
+  $$select name::text from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path')$$,
+  $$values (current_setting('test.content_asset_path'))$$,
+  'Assigned production owner can read the private storage object'
+);
 select throws_ok(
   $$insert into public.content_item_assets (organization_id, content_item_id, storage_path, original_filename, mime_type, size_bytes, uploaded_by)
     values ('20000000-0000-4000-8000-000000000001', current_setting('test.content_coworker_item_id')::uuid,
@@ -843,6 +849,11 @@ select results_eq(
   $$values (1::bigint)$$,
   'Production owner can still read media on their assigned content after submission'
 );
+select results_eq(
+  $$delete from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path') returning name::text$$,
+  $$select null::text where false$$,
+  'Assigned production owner cannot delete a media object while review is pending'
+);
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 select results_eq(
@@ -850,11 +861,26 @@ select results_eq(
   $$values (0::bigint)$$,
   'Other same-tenant members cannot read media linked to assigned production content'
 );
+select results_eq(
+  $$select name::text from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path')$$,
+  $$select null::text where false$$,
+  'Other same-tenant members cannot read the private storage object'
+);
+select results_eq(
+  $$delete from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path') returning name::text$$,
+  $$select null::text where false$$,
+  'Other same-tenant members cannot delete the private storage object'
+);
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 select results_eq(
   $$select count(*)::bigint from public.content_item_assets where id = '79000000-0000-4000-8000-000000000001'$$,
   $$values (0::bigint)$$,
   'Other tenants cannot read media linked to a content item'
+);
+select results_eq(
+  $$select name::text from storage.objects where bucket_id = 'content-assets' and name = current_setting('test.content_asset_path')$$,
+  $$select null::text where false$$,
+  'Other tenants cannot read the private storage object'
 );
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 select results_eq(
