@@ -20,6 +20,7 @@ export async function saveCustomRole(formData: FormData) {
   const permissions = {
     "workspace.write": formData.get("workspace_write") === "on",
     "sales.manage_own": formData.get("sales_manage_own") === "on",
+    "content.manage_own": formData.get("content_manage_own") === "on",
     "finance.manage": formData.get("finance_manage") === "on",
     "team.performance.manage": formData.get("performance_manage") === "on",
     "hr.leave.manage": formData.get("leave_manage") === "on",

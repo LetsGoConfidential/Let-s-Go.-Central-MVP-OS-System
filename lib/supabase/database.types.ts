@@ -150,6 +150,7 @@ export type Database = {
       process_automation_jobs: { Args: { batch_size?: number }; Returns: number };
       convert_won_lead_to_client: { Args: { target_org: string; target_lead: string }; Returns: string };
       submit_content_review: { Args: { target_org: string; target_item: string; review_decision: string; review_feedback?: string }; Returns: string };
+      update_assigned_content: { Args: { target_org: string; target_item: string; new_title: string; new_format: string; new_channel: string | null; new_caption: string | null; submit_for_review?: boolean }; Returns: undefined };
     };
     Enums: {
       member_role: "owner" | "admin" | "manager" | "member" | "client";

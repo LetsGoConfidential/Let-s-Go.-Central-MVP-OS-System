@@ -1,6 +1,6 @@
 begin;
 
-select plan(374);
+select plan(382);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -752,6 +752,56 @@ select throws_ok(
   $$update public.leads set owner_id = '10000000-0000-4000-8000-000000000001' where id = '30000000-0000-4000-8000-000000000004'$$,
   '42501', null,
   'Sales role cannot reassign lead ownership directly'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select set_config('test.content_role_id', public.save_custom_role(
+  '20000000-0000-4000-8000-000000000001',
+  'RLS Production contributor',
+  '{"content.manage_own":true}'::jsonb
+)::text, true);
+set local role postgres;
+select results_eq(
+  $$select permissions->>'content.manage_own' from public.roles where id = current_setting('test.content_role_id')::uuid$$,
+  $$values ('true'::text)$$,
+  'Owner can grant assigned-content editing in the custom role editor'
+);
+insert into public.role_assignments (organization_id, user_id, role_id)
+values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', current_setting('test.content_role_id')::uuid);
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select lives_ok(
+  $$select public.update_assigned_content('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'RLS production assigned content A'), 'Production copy updated', 'video', 'Instagram', 'Approved caption draft', false)$$,
+  'Production contributor can edit copy on their assigned draft'
+);
+select results_eq(
+  $$select title::text, status::text from public.content_items where title = 'Production copy updated'$$,
+  $$values ('Production copy updated'::text, 'draft'::text)$$,
+  'Assigned content edit preserves draft state before review submission'
+);
+select throws_ok(
+  $$select public.update_assigned_content('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'RLS fixture content A'), 'Coworker copy edit', 'post', 'Instagram', 'Not allowed', false)$$,
+  '42501', 'Assigned content item not found',
+  'Production contributor cannot edit a coworker content item'
+);
+select lives_ok(
+  $$select public.update_assigned_content('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'Production copy updated'), 'Production copy ready for review', 'video', 'Instagram', 'Final caption draft', true)$$,
+  'Production contributor can submit their assigned draft for review'
+);
+select results_eq(
+  $$select status::text from public.content_items where title = 'Production copy ready for review'$$,
+  $$values ('review'::text)$$,
+  'Submitting assigned content moves it into the review queue'
+);
+select results_eq(
+  $$select feedback::text from public.content_reviews where content_item_id = (select id from public.content_items where title = 'Production copy ready for review') order by created_at desc, id desc limit 1$$,
+  $$values ('Submitted for manager review.'::text)$$,
+  'Content submission records an auditable handoff for the reviewer'
+);
+select throws_ok(
+  $$select public.update_assigned_content('20000000-0000-4000-8000-000000000001', (select id from public.content_items where title = 'Production copy ready for review'), 'Unauthorized second edit', 'video', 'Instagram', 'Blocked', false)$$,
+  '22023', 'A reviewer must request changes before this content can be edited',
+  'Submitted content stays locked until a reviewer requests changes'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';

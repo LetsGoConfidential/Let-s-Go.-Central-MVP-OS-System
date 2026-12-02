@@ -144,6 +144,33 @@ export async function updateContentItem(formData: FormData) {
   redirect(`${target}&updated=1`);
 }
 
+export async function updateAssignedContent(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const itemId = String(formData.get("item_id") ?? "");
+  const title = String(formData.get("title") ?? "").trim();
+  const format = String(formData.get("format") ?? "");
+  const channel = String(formData.get("channel") ?? "").trim();
+  const caption = String(formData.get("caption") ?? "").trim();
+  const submitForReview = formData.get("submit_for_review") === "yes";
+  const target = `/workspace/content/${encodeURIComponent(itemId)}?organization=${encodeURIComponent(organizationId)}`;
+  if (!organizationId || !itemId || title.length < 2 || title.length > 200 || channel.length > 80 || caption.length > 5000 || !["post", "story", "video", "email", "article", "other"].includes(format)) redirect(`${target}&error=invalid`);
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { error } = await supabase.rpc("update_assigned_content", {
+    target_org: organizationId,
+    target_item: itemId,
+    new_title: title,
+    new_format: format,
+    new_channel: channel || null,
+    new_caption: caption || null,
+    submit_for_review: submitForReview,
+  });
+  if (error) redirect(`${target}&error=${error.code === "42501" ? "forbidden" : "save"}`);
+  revalidatePath("/workspace"); revalidatePath("/workspace/content"); revalidatePath(target);
+  redirect(`${target}&${submitForReview ? "submitted=1" : "updated=1"}`);
+}
+
 export async function submitContentReview(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const itemId = String(formData.get("item_id") ?? "");
