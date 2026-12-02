@@ -5,7 +5,7 @@ returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   actor_id uuid := auth.uid();
   request_row public.leave_requests%rowtype;
-  leave_year integer;
+  year_cursor integer;
   year_start date;
   year_end date;
   allocation numeric;
@@ -26,14 +26,14 @@ begin
   if not found then return false; end if;
 
   if decision = 'approved' and request_row.leave_type <> 'Unpaid' then
-    for leave_year in extract(year from request_row.start_date)::integer .. extract(year from request_row.end_date)::integer loop
-      year_start := make_date(leave_year, 1, 1);
-      year_end := make_date(leave_year, 12, 31);
+    for year_cursor in extract(year from request_row.start_date)::integer .. extract(year from request_row.end_date)::integer loop
+      year_start := make_date(year_cursor, 1, 1);
+      year_end := make_date(year_cursor, 12, 31);
 
       select b.entitled_days + b.adjustment_days into allocation
       from public.leave_balances b
       where b.organization_id = target_org and b.member_id = request_row.member_id
-        and b.leave_year = leave_year and b.leave_type = request_row.leave_type
+        and b.leave_year = year_cursor and b.leave_type = request_row.leave_type
       for update;
       if not found then
         raise exception 'Leave allocation is required for this leave type and year' using errcode = '22023';
