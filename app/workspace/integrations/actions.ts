@@ -60,18 +60,6 @@ export async function sendSlackMessage(formData: FormData) {
   redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&sent=1`);
 }
 
-export async function registerIntegration(formData: FormData) {
-  const organizationId = String(formData.get("organization_id") ?? "");
-  const provider = String(formData.get("provider") ?? "");
-  const displayName = String(formData.get("display_name") ?? "").trim();
-  if (!organizationId || displayName.length < 2 || displayName.length > 80) redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&error=invalid`);
-  const { supabase } = await authorized(organizationId);
-  const { error } = await supabase.rpc("register_integration", { target_org: organizationId, provider_key: provider, display_label: displayName });
-  if (error) redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&error=save`);
-  revalidatePath("/workspace/integrations");
-  redirect(`/workspace/integrations?organization=${encodeURIComponent(organizationId)}&created=1`);
-}
-
 export async function removeIntegration(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const integrationId = String(formData.get("integration_id") ?? "");
