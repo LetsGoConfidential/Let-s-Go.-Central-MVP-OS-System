@@ -1,6 +1,6 @@
 begin;
 
-select plan(425);
+select plan(426);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -2705,6 +2705,19 @@ select throws_ok($$select public.save_leave_accrual_policy(
 select results_eq($$select public.save_leave_accrual_policy(
   '20000000-0000-4000-8000-000000000001', 2026, 'Annual', 12, 'monthly', '2026-01-01', false)$$,
   $$values (true)$$, 'HR can pause an accrued policy without changing its locked terms');
+
+select ok(not exists (
+  select 1
+  from pg_catalog.pg_class c
+  join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+  join pg_catalog.pg_attribute a on a.attrelid = c.oid
+  where n.nspname = 'public'
+    and c.relkind in ('r', 'p')
+    and a.attname = 'organization_id'
+    and a.attnum > 0
+    and not a.attisdropped
+    and not c.relrowsecurity
+), 'Every organization-owned public table enforces row-level security');
 
 select * from finish();
 rollback;
