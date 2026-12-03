@@ -1,6 +1,6 @@
 begin;
 
-select plan(476);
+select plan(477);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -39,10 +39,17 @@ select ok(not exists (
   select tablename, cmd from pg_catalog.pg_policies
   where schemaname = 'public' and tablename = any(array[
     'clients','contacts','content_items','deals','expenses','finance_document_templates','invoice_items',
-    'leads','org_members','organizations','projects','quotation_items','quotations','role_assignments','roles','tasks'
+    'leads','organizations','projects','quotation_items','quotations','role_assignments','roles','tasks'
   ]) and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
   group by tablename, cmd having count(*) > 1
 ), 'Workspace reads and writes have one permissive policy per command');
+select results_eq(
+  $$select policyname::text from pg_catalog.pg_policies
+    where schemaname = 'public' and tablename = 'org_members' and cmd = 'UPDATE'
+      and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
+    order by policyname$$,
+  $$values ('org_members_update_own_task_email_preference'::text), ('org_members_write_update'::text)$$,
+  'Membership updates are limited to management and the guarded self-service email preference policy');
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
