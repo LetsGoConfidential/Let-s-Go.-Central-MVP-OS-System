@@ -1921,7 +1921,7 @@ select ok(
 );
 
 select ok(
-  public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', date_trunc('month', current_date + interval '2 months')::date, 60000, 3500, 8000, 'INR', 'Annual increment') is not null,
+  public.set_employee_compensation('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', (date_trunc('month', current_date) + interval '2 months')::date, 60000, 3500, 8000, 'INR', 'Annual increment') is not null,
   'Owner can add a future-dated increment to compensation history'
 );
 
@@ -1933,7 +1933,7 @@ select results_eq(
 
 select results_eq(
   $$select monthly_base::numeric, effective_to from public.employee_compensation where member_id = '10000000-0000-4000-8000-000000000002' order by effective_from limit 1$$,
-  $$select 50000::numeric, date_trunc('month', current_date + interval '2 months')::date - 1$$,
+  $$select 50000::numeric, (date_trunc('month', current_date) + interval '2 months')::date - 1$$,
   'Salary change closes the previous record the day before the new effective date'
 );
 
@@ -1945,7 +1945,7 @@ select is(
 
 select set_config('test.compensation_proposal', public.propose_employee_compensation(
   '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000003',
-  date_trunc('month', current_date + interval '3 months')::date, 45000, 2500, 1500,
+  (date_trunc('month', current_date) + interval '3 months')::date, 45000, 2500, 1500,
   'INR', 'Approved annual increment proposal'
 )::text, true);
 select is((select status from public.compensation_proposals where id = current_setting('test.compensation_proposal')::uuid),
@@ -2013,7 +2013,7 @@ select throws_ok(
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 
 select ok(
-  public.create_payroll_run('20000000-0000-4000-8000-000000000001', date_trunc('month', current_date + interval '1 month')::date) is not null,
+  public.create_payroll_run('20000000-0000-4000-8000-000000000001', (date_trunc('month', current_date) + interval '1 month')::date) is not null,
   'Owner can create a monthly payroll draft'
 );
 
@@ -2036,7 +2036,7 @@ select results_eq(
 );
 
 select throws_ok(
-  $$select public.create_payroll_run('20000000-0000-4000-8000-000000000001', date_trunc('month', current_date + interval '1 month')::date)$$,
+  $$select public.create_payroll_run('20000000-0000-4000-8000-000000000001', (date_trunc('month', current_date) + interval '1 month')::date)$$,
   '23505', 'A payroll run already exists for this month',
   'Payroll cannot create a duplicate run for a month'
 );
