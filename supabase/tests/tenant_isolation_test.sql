@@ -1,6 +1,6 @@
 begin;
 
-select plan(475);
+select plan(476);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -2866,8 +2866,8 @@ select ok(not has_column_privilege('anon', 'public.org_members', 'email_task_ass
   'Anonymous users cannot change task email preferences');
 select ok(has_column_privilege('authenticated', 'public.org_members', 'email_task_assignment_notifications', 'UPDATE'),
   'Authenticated users can update the task email preference column');
-select ok(not has_table_privilege('authenticated', 'public.org_members', 'UPDATE'),
-  'Authenticated users have no broad membership update grant');
+select ok(not has_function_privilege('authenticated', 'public.guard_task_email_preference_update()', 'EXECUTE'),
+  'The membership preference guard is not directly callable through the data API');
 select ok(not has_function_privilege('anon', 'public.claim_task_assignment_emails(integer)', 'EXECUTE'),
   'Anonymous users cannot claim task assignment emails');
 select ok(not has_function_privilege('authenticated', 'public.claim_task_assignment_emails(integer)', 'EXECUTE'),
@@ -2912,6 +2912,11 @@ select results_eq($$update public.org_members set email_task_assignment_notifica
     and user_id = auth.uid() and status = 'active'
   returning email_task_assignment_notifications$$,
   $$values (false)$$, 'An employee can disable their own assignment emails');
+select throws_ok($$update public.org_members set role = 'owner'
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and user_id = auth.uid()$$,
+  '42501', 'Only task notification preference may be updated',
+  'An employee cannot change their own role while updating notification preferences');
 set local role postgres;
 select ok(not (select email_task_assignment_notifications from public.org_members
   where organization_id = '20000000-0000-4000-8000-000000000001'
