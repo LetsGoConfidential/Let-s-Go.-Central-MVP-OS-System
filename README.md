@@ -58,6 +58,8 @@ To use the AI Command Center, configure server-only `OPENAI_API_KEY` and `OPENAI
 
 Scheduled automations and queued new-lead events use the shared worker endpoint `POST /api/automation/worker`. Set a server-only `AUTOMATION_WORKER_SECRET` with at least 32 characters, then configure your hosting scheduler to send `Authorization: Bearer <secret>` at least every 15 minutes. The worker processes up to 20 due jobs per call; schedule rules can run hourly, daily, or weekly. New-lead rules queue one task per enabled rule and lead, with `{{company_name}}` available in the task title and description. Failed attempts are retained and re-queued until the run's maximum attempt count, then left failed for review. Manual task runs do not depend on the scheduler.
 
+Task assignment emails use the same worker and Supabase queue. Configure server-only `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a verified Resend sender; employees can manage their own notification preference on the Tasks page. Until both provider values are set, the worker reports email delivery as skipped and leaves queued messages untouched. The outbox stores recipient and task snapshots in this project's Supabase database and retries provider failures up to five times; message requests use an idempotency key to prevent duplicate sends when the worker retries.
+
 To link the first founder account to the seeded Let’s Go Digitals workspace, create the account through Supabase Auth, then run this once in the Supabase SQL editor with that account's UUID (from Authentication → Users):
 
 ```sql

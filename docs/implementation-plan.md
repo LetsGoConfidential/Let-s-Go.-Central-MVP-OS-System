@@ -9,7 +9,7 @@ Let’s Go Digitals can use one secure workspace to manage a lead from first con
 - The configured Supabase project `xgxmiadvoebmxlfejfci` is the product's only hosted data service. Runtime database, Auth, and private file operations use Supabase APIs and services; the app does not connect to a separately hosted database.
 - Supabase's managed database engine is PostgreSQL. `SUPABASE_DB_URL` is a private connection endpoint for that same Supabase project, used by the Supabase CLI for migration operations; it does not identify or create a second database.
 - GitHub Actions uses a disposable local Supabase stack to replay migrations and run pgTAP. It is test infrastructure and contains no customer data.
-- The hosted Supabase schema is recorded through migration 076. The hosted project currently has no organizations, memberships, or Auth users, so the first founder/customer workspace has not been provisioned. Migration 076 added indexes for all public foreign keys that lacked a valid leading-column btree index; a hosted catalog check found zero remaining.
+- The hosted Supabase schema is recorded through migration 078. Migrations 077–078 add the task assignment email outbox and employee-only notification preference access. A hosted catalog check confirms the outbox has RLS enabled, is unreadable to `anon`/`authenticated`, and is accessible to the worker role; email claim/finalize RPCs are worker-only. The project currently has no organizations, memberships, or Auth users, so the first founder/customer workspace has not been provisioned.
 - `.env.local` contains the public Supabase URL and publishable key, but no `SUPABASE_DB_URL` or `SUPABASE_SERVICE_ROLE_KEY`. Hosted migrations were applied through the Supabase integration. Local CLI migration preview, founder/Auth user provisioning, invitations, and live sign-in checks need the corresponding private credentials and configured Auth email delivery.
 
 The dated verification history below is retained as a chronological record; the current hosted state is summarized above and in the [product review guide](product-review-guide.md).
@@ -116,13 +116,15 @@ The dated verification history below is retained as a chronological record; the 
 
 ## MVP release gates
 
-1. Verify the latest pushed migration, seed, and pgTAP workflow before release; the hosted Supabase schema has not been applied or reviewed yet.
+1. Verify the latest pushed migration, seed, and pgTAP workflow before release; hosted migration application alone does not replace the all-migrations CI suite.
 2. CI verifies two-tenant visibility/write boundaries and owner/member/manager checks across major operational areas, including HR and attendance. A catalog assertion now fails if any public organization-owned table lacks RLS; expand role-specific policy coverage as new tables and permissions are added.
 3. Exercise invitation, lead conversion, project/task/content flow, invoice/expense flow, and dashboard aggregate consistency in the configured app. CI does not replace a configured browser workflow review.
 4. Configure production secrets and backups; deploy behind an invite-only pilot for Let’s Go Digitals.
 5. Capture operational feedback, then prioritize the next slice from real use.
 
 ## Latest verified implementation slice
+
+Task assignment email delivery is now implemented in the application: task assignments to active internal employees enter a private Supabase outbox, employees can change their own preference through column-scoped RLS, and the scheduled worker sends messages through Resend with retries and provider idempotency. Hosted migrations 077–078 are applied and their privilege/RLS catalog state was checked. Local lint and TypeScript pass. GitHub Actions is the remaining database/build verification for this push; the local Windows build is blocked during page generation by `EPERM`, and local pgTAP cannot connect because the local Supabase database service is unavailable. Live email delivery still needs Resend credentials and a verified sender; hosted Auth still has no users or organization memberships.
 
 Migration 070 initially narrowed audit-log reads to organization managers; Database tests #193 showed that this also hid leave and payroll audit entries from the HR roles that performed those actions. Migration 071 now grants HR read access only to audit entity types covered by `hr.leave.manage`, `hr.attendance.manage`, or `hr.payroll.manage`; owners/admins retain full tenant audit access and direct client writes stay denied. The audit page is available to these HR roles, with exports remaining organization-manager-only. The SQL suite adds assertions for payroll-event visibility and finance-event exclusion. [Database tests #194](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/46884732311) and [Application checks #58](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/46884732214) both pass on commit `4e8dfc8`; local lint, TypeScript, and production build also pass.
 

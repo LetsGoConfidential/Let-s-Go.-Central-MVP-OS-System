@@ -1,6 +1,6 @@
 begin;
 
-select plan(456);
+select plan(475);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -2861,6 +2861,81 @@ set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
 select results_eq($$select count(*)::integer from public.organization_kpi_templates
   where id = current_setting('test.kpi_template_id')::uuid and not active$$,
   $$values (1)$$, 'Performance manager retains access to deactivated template definitions');
+
+select ok(not has_column_privilege('anon', 'public.org_members', 'email_task_assignment_notifications', 'UPDATE'),
+  'Anonymous users cannot change task email preferences');
+select ok(has_column_privilege('authenticated', 'public.org_members', 'email_task_assignment_notifications', 'UPDATE'),
+  'Authenticated users can update the task email preference column');
+select ok(not has_table_privilege('authenticated', 'public.org_members', 'UPDATE'),
+  'Authenticated users have no broad membership update grant');
+select ok(not has_function_privilege('anon', 'public.claim_task_assignment_emails(integer)', 'EXECUTE'),
+  'Anonymous users cannot claim task assignment emails');
+select ok(not has_function_privilege('authenticated', 'public.claim_task_assignment_emails(integer)', 'EXECUTE'),
+  'Workspace users cannot claim task assignment emails');
+select ok(has_function_privilege('service_role', 'public.claim_task_assignment_emails(integer)', 'EXECUTE'),
+  'Only the trusted worker role can claim task assignment emails');
+select ok(not has_function_privilege('authenticated', 'public.finish_task_assignment_email(uuid,boolean,text,text)', 'EXECUTE'),
+  'Workspace users cannot finalize task assignment emails');
+select ok(has_function_privilege('service_role', 'public.finish_task_assignment_email(uuid,boolean,text,text)', 'EXECUTE'),
+  'The trusted worker role can finalize task assignment emails');
+select ok(not has_table_privilege('anon', 'public.task_assignment_email_outbox', 'SELECT'),
+  'Anonymous users cannot read the private task email outbox');
+select ok(not has_table_privilege('authenticated', 'public.task_assignment_email_outbox', 'SELECT'),
+  'Workspace users cannot read the private task email outbox');
+select ok(has_table_privilege('service_role', 'public.task_assignment_email_outbox', 'SELECT'),
+  'The trusted worker role can access the private task email outbox');
+select ok((select email_task_assignment_notifications from public.org_members
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and user_id = '10000000-0000-4000-8000-000000000005'),
+  'Task assignment email notifications default to enabled for employees');
+
+set local role postgres;
+with new_task as (
+  insert into public.tasks (organization_id, title, created_by)
+  values ('20000000-0000-4000-8000-000000000001', 'Assignment email test', '10000000-0000-4000-8000-000000000001')
+  returning id
+)
+select set_config('test.assignment_email_task_id', id::text, true) from new_task;
+update public.tasks set assignee_id = '10000000-0000-4000-8000-000000000005'
+where id = current_setting('test.assignment_email_task_id')::uuid;
+select is((select count(*)::integer from public.task_assignment_email_outbox
+  where task_id = current_setting('test.assignment_email_task_id')::uuid), 1,
+  'Assigning a task queues one employee email');
+select is((select recipient_email::text from public.task_assignment_email_outbox
+  where task_id = current_setting('test.assignment_email_task_id')::uuid),
+  'rls-employee@example.test', 'Assignment email uses the active member auth email');
+
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq($$update public.org_members set email_task_assignment_notifications = false
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and user_id = auth.uid() and status = 'active'
+  returning email_task_assignment_notifications$$,
+  $$values (false)$$, 'An employee can disable their own assignment emails');
+set local role postgres;
+select ok(not (select email_task_assignment_notifications from public.org_members
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and user_id = '10000000-0000-4000-8000-000000000005'),
+  'The employee preference is stored on their own workspace membership');
+with new_task as (
+  insert into public.tasks (organization_id, title, assignee_id, created_by)
+  values ('20000000-0000-4000-8000-000000000001', 'Opted out assignment', '10000000-0000-4000-8000-000000000005', '10000000-0000-4000-8000-000000000001')
+  returning id
+)
+select is((select count(*)::integer from public.task_assignment_email_outbox
+  where task_id = (select id from new_task)), 0,
+  'Opted-out employees do not get a new assignment email queued');
+set local role authenticated;
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select is((with changed as (
+  update public.org_members set email_task_assignment_notifications = false
+  where organization_id = '20000000-0000-4000-8000-000000000002'
+    and user_id = auth.uid() returning user_id
+) select count(*)::integer from changed), 0,
+  'An employee cannot update a task email preference in another tenant');
+set local role postgres;
+select ok((select relrowsecurity from pg_catalog.pg_class where oid = 'public.task_assignment_email_outbox'::regclass),
+  'The task assignment outbox enforces row-level security');
 
 select ok(not exists (
   select 1

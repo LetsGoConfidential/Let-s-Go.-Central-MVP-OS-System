@@ -17,7 +17,7 @@ export type Database = {
     Tables: {
       organizations: Table<{ id: string; name: string; slug: string; legal_name: string | null; timezone: string; currency: string; status: Database["public"]["Enums"]["record_status"]; ai_monthly_budget_usd: number | null; ai_budget_started_at: string | null; created_at: string; updated_at: string }>;
       profiles: Table<{ id: string; full_name: string; avatar_url: string | null; phone: string | null; created_at: string; updated_at: string }>;
-      org_members: Table<{ organization_id: string; user_id: string; role: Database["public"]["Enums"]["member_role"]; title: string | null; department: string | null; status: "invited" | "active" | "suspended"; joined_at: string | null; created_at: string }, [{ foreignKeyName: "org_members_organization_id_fkey"; columns: ["organization_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"] }] >;
+      org_members: Table<{ organization_id: string; user_id: string; role: Database["public"]["Enums"]["member_role"]; title: string | null; department: string | null; email_task_assignment_notifications: boolean; status: "invited" | "active" | "suspended"; joined_at: string | null; created_at: string }, [{ foreignKeyName: "org_members_organization_id_fkey"; columns: ["organization_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"] }] >;
       roles: Table<{ id: string; organization_id: string; name: string; is_system: boolean; permissions: Json; created_at: string }>;
       role_assignments: Table<{ organization_id: string; user_id: string; role_id: string }>;
       clients: Table<{ id: string; organization_id: string; name: string; industry: string | null; website: string | null; health: "healthy" | "needs_attention" | "at_risk" | "churned"; monthly_value: number; owner_id: string | null; notes: string | null; status: Database["public"]["Enums"]["record_status"]; created_at: string; updated_at: string }>;
@@ -78,6 +78,8 @@ export type Database = {
     Functions: {
       is_org_member: { Args: { target_org: string }; Returns: boolean };
       has_org_permission: { Args: { target_org: string; permission_key: string }; Returns: boolean };
+      claim_task_assignment_emails: { Args: { batch_size?: number }; Returns: { id: string; organization_id: string; recipient_user_id: string; recipient_email: string; task_id: string; task_title: string; task_due_at: string | null; workspace_name: string; status: "queued" | "processing" | "sent" | "failed"; attempt_count: number; available_at: string; locked_at: string | null; sent_at: string | null; provider_message_id: string | null; error_code: string | null; created_at: string }[] };
+      finish_task_assignment_email: { Args: { target_email: string; provider_success: boolean; provider_id?: string | null; failure_code?: string | null }; Returns: boolean };
       create_employee_document: { Args: { target_org: string; target_member: string; target_category: string; target_filename: string; target_mime: string; target_size: number; target_employee_visible: boolean }; Returns: string };
       delete_employee_document: { Args: { target_org: string; target_document: string }; Returns: boolean };
       update_employee_document_access: { Args: { target_org: string; target_document: string; new_category: string; new_employee_visible: boolean }; Returns: boolean };

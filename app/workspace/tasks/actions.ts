@@ -72,6 +72,23 @@ export async function assignTask(formData: FormData) {
   redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&assigned=1`);
 }
 
+export async function updateTaskAssignmentEmailPreference(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const enabled = formData.get("enabled") === "on";
+  if (!organizationId) redirect("/workspace/tasks?error=invalid");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { error } = await supabase.from("org_members")
+    .update({ email_task_assignment_notifications: enabled })
+    .eq("organization_id", organizationId)
+    .eq("user_id", user.id)
+    .eq("status", "active");
+  if (error) redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&error=notifications`);
+  revalidatePath("/workspace/tasks");
+  redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&preference=updated`);
+}
+
 export async function updateTaskDetails(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const taskId = String(formData.get("task_id") ?? "");
