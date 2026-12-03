@@ -43,13 +43,14 @@ select ok(not exists (
   ]) and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
   group by tablename, cmd having count(*) > 1
 ), 'Workspace reads and writes have one permissive policy per command');
-select results_eq(
-  $$select policyname::text from pg_catalog.pg_policies
-    where schemaname = 'public' and tablename = 'org_members' and cmd = 'UPDATE'
-      and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
-    order by policyname$$,
-  $$values ('org_members_update_own_task_email_preference'::text), ('org_members_write_update'::text)$$,
-  'Membership updates are limited to management and the guarded self-service email preference policy');
+select ok((
+  select count(*) = 2
+    and count(*) filter (where policyname = 'org_members_update_own_task_email_preference') = 1
+    and count(*) filter (where policyname = 'org_members_write_update') = 1
+  from pg_catalog.pg_policies
+  where schemaname = 'public' and tablename = 'org_members' and cmd = 'UPDATE'
+    and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
+), 'Membership updates are limited to management and the guarded self-service email preference policy');
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
