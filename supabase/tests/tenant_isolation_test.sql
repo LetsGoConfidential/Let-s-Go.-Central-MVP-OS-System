@@ -2932,11 +2932,13 @@ select is((select count(*)::integer from public.task_assignment_email_outbox
   'Opted-out employees do not get a new assignment email queued');
 set local role authenticated;
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
-select is((with changed as (
-  update public.org_members set email_task_assignment_notifications = false
-  where organization_id = '20000000-0000-4000-8000-000000000002'
-    and user_id = auth.uid() returning user_id
-) select count(*)::integer from changed), 0,
+select results_eq(
+  $$with changed as (
+    update public.org_members set email_task_assignment_notifications = false
+    where organization_id = '20000000-0000-4000-8000-000000000002'
+      and user_id = auth.uid() returning user_id
+  ) select count(*)::integer from changed$$,
+  $$values (0::integer)$$,
   'An employee cannot update a task email preference in another tenant');
 set local role postgres;
 select ok((select relrowsecurity from pg_catalog.pg_class where oid = 'public.task_assignment_email_outbox'::regclass),
