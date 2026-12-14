@@ -1,6 +1,23 @@
 begin;
 
-select plan(479);
+select plan(481);
+
+select ok(not exists (
+  select 1
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef
+    and has_function_privilege('anon', p.oid, 'EXECUTE')
+), 'No public SECURITY DEFINER function is executable by anonymous users');
+select ok(not exists (
+  select 1
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef
+    and (p.proconfig is null or not exists (
+      select 1 from unnest(p.proconfig) setting where setting like 'search_path=%'
+    ))
+), 'Every public SECURITY DEFINER function pins its search_path');
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
