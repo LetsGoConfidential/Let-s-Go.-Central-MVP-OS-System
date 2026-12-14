@@ -16,6 +16,9 @@ create table public.employee_bank_details (
   unique (organization_id, member_id)
 );
 
+create index employee_bank_details_updated_by_idx
+  on public.employee_bank_details (updated_by);
+
 alter table public.employee_bank_details enable row level security;
 revoke all on public.employee_bank_details from anon, authenticated;
 grant select on public.employee_bank_details to authenticated;
