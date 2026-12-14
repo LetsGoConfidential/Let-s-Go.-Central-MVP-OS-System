@@ -5,7 +5,7 @@ import { PeopleSubnav } from "./PeopleSubnav";
 import { recordAttendance } from "../attendance/actions";
 import { LiveHours } from "../attendance/live-hours";
 
-type OrganizationInfo = { name: string; timezone: string; slug: string } | { name: string; timezone: string; slug: string }[] | null;
+type OrganizationInfo = { name: string; timezone: string; slug: string; currency: string } | { name: string; timezone: string; slug: string; currency: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
 function organization(row: Membership) { return Array.isArray(row.organizations) ? row.organizations[0] : row.organizations; }
 function orgName(row: Membership) { return organization(row)?.name ?? "Agency workspace"; }
@@ -21,7 +21,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone,slug)").eq("user_id", user.id).eq("status", "active");
+  const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone,slug,currency)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
   const membership = memberships.find((row) => row.organization_id === params.organization)
     ?? memberships.find((row) => (Array.isArray(row.organizations) ? row.organizations[0] : row.organizations)?.slug === "lets-go-digitals")
@@ -43,9 +43,10 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const canManageDocuments = Boolean(documentPermission.data);
   let pendingLeaveQuery = supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending");
   if (!canManageLeave) pendingLeaveQuery = pendingLeaveQuery.eq("member_id", user.id);
-  const [myAttendanceResult, attendanceCountResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
+  const [myAttendanceResult, attendanceCountResult, headcountResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
     supabase.from("attendance_days").select("id,work_date,checked_in_at,checked_out_at").eq("organization_id", orgId).eq("member_id", user.id).eq("work_date", today).maybeSingle(),
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
+    canManageAttendance ? supabase.from("org_members").select("user_id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ count: null, error: null }),
     pendingLeaveQuery,
     canManageLeave ? supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ count: null, error: null }),
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
@@ -58,6 +59,17 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const leaveTodayCount = leaveTodayResult.count;
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
+  const [{ data: latestPayrollEntries }] = await Promise.all([
+    canManagePayroll && latestPayroll
+      ? supabase.from("payroll_entries").select("net_pay").eq("organization_id", orgId).eq("payroll_run_id", latestPayroll.id)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const latestPayrollTotal = (latestPayrollEntries ?? []).reduce((sum, entry) => sum + Number(entry.net_pay), 0);
+  const currency = organization(membership)?.currency ?? "INR";
+  const money = (amount: number) => {
+    try { return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount); }
+    catch { return `${currency} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount)}`; }
+  };
   const todayShift = shiftResult.data;
   const shiftSummary = todayShift
     ? todayShift.is_working_day
@@ -81,7 +93,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
     <aside className="sidebar"><a className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></a><div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName(membership)}</b><small>{membership.role}</small></span></div><div className="nav-caption">WORKSPACE</div><nav aria-label="Main navigation"><a className="nav-link" href={`/workspace?organization=${orgId}`}>Overview</a><a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}>My tasks</a><a className="nav-link" href={`/workspace/team?organization=${orgId}`}>Team & KPIs</a><a className="nav-link active" href={`/workspace/people?organization=${orgId}`}>Attendance & Payroll</a></nav><div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div></aside>
     <section className="main-area"><header className="topbar"><div className="breadcrumbs"><span>{orgName(membership)}</span><span className="slash">/</span><b>Attendance & Payroll</b><span className="live-label">People operations</span></div><span className="signed-in-as">{user.email}</span></header>
       <div id="main-content" tabIndex={-1} className="content-wrap people-dashboard">
-        <section className="people-welcome"><div><div className="eyebrow">PEOPLE OPERATIONS · {membership.role.toUpperCase()}</div><h1>Your people, at a glance</h1><p>{dateLabel(today, timezone)} <span>·</span> Attendance, time off and payroll in one workspace.</p></div><a className="primary-button" href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={15}/></a></section>
+        <section className="people-welcome"><div><div className="eyebrow">PEOPLE OPERATIONS · {membership.role.toUpperCase()}</div><h1>{canManageAttendance || canManageLeave || canManagePayroll ? "Founder & HR dashboard" : "Your people workspace"}</h1><p>{dateLabel(today, timezone)} <span>·</span> Attendance, shifts, leave, payroll, and employee records in one workspace.</p></div><a className="primary-button" href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={15}/></a></section>
         <PeopleSubnav organizationId={orgId} active="overview"/>
 
         <section className="people-checkin card" aria-label="Today’s attendance">
@@ -94,7 +106,9 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
           <article className="metric card"><div className="metric-top"><span>{canManageAttendance ? "Currently checked in" : "Today’s attendance"}</span><span className="metric-icon"><CalendarClock size={16}/></span></div><div className="metric-value">{canManageAttendance ? attendanceCount ?? "—" : mine?.checked_in_at ? "Checked in" : "Not started"}</div><div className="live-metric-detail">{canManageAttendance ? "Active workday check-ins right now" : mine?.checked_in_at ? "Your workday is on record" : "Your check-in is ready above"}</div></article>
           <article className="metric card"><div className="metric-top"><span>{canManageLeave ? "On approved leave" : "My pending requests"}</span><span className="metric-icon"><FileText size={16}/></span></div><div className="metric-value">{canManageLeave ? leaveTodayCount ?? "—" : pendingLeaves}</div><div className="live-metric-detail">{canManageLeave ? "Employees with approved leave today" : "Your requests awaiting a decision"}</div></article>
           {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Corrections to review</span><span className="metric-icon"><Gauge size={16}/></span></div><div className="metric-value">{correctionsCount ?? "—"}</div><div className="live-metric-detail">Employee-submitted time corrections</div></article>}
+          {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Active team members</span><span className="metric-icon"><ShieldCheck size={16}/></span></div><div className="metric-value">{headcountResult.count ?? "—"}</div><div className="live-metric-detail">People in this organization, excluding client accounts</div></article>}
           {canManagePayroll && <article className="metric card"><div className="metric-top"><span>Latest payroll run</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value people-status-value">{latestPayroll?.status ?? "Not started"}</div><div className="live-metric-detail">{latestPayroll ? `Period begins ${latestPayroll.period_start}` : "Start a monthly run in Payroll"}</div></article>}
+          {canManagePayroll && latestPayroll && <article className="metric card"><div className="metric-top"><span>Latest run net total</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value">{money(latestPayrollTotal)}</div><div className="live-metric-detail">{(latestPayrollEntries ?? []).length} employee entries · {latestPayroll.status} snapshot</div></article>}
         </section>
 
         <div className="people-dashboard-grid">
