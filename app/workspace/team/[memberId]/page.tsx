@@ -101,7 +101,7 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   const reviewForMonth = (reviews ?? []).find((review) => review.period_start === `${selectedMonth}-01`);
   const name = profile?.full_name || "Team member";
   const departmentKpiTemplates = [
-    ...getTeamKpiTemplates(member.department),
+    ...getTeamKpiTemplates(member.department, member.title),
     ...(organizationKpiTemplates ?? []).map((template) => ({
       id: `organization-${template.id}`,
       templateId: template.id,
@@ -127,7 +127,7 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
     <div className="leads-heading"><div><h2>{member.department ? `${member.department} KPI scorecard` : "Employee KPI scorecard"}</h2><p>Department targets with measurable work outcomes · performance tracking never changes pay or access automatically</p></div><ShieldCheck size={16}/></div>
     {canManage && <>
       <KpiGoalForm organizationId={organizationId} memberId={memberId} periodStart={`${selectedMonth}-01`} periodEnd={`${selectedMonth}-${new Date(Date.UTC(Number(selectedMonth.slice(0,4)), Number(selectedMonth.slice(5,7)), 0)).getUTCDate().toString().padStart(2,"0")}`} templates={departmentKpiTemplates} currency={orgCurrency}/>
-      <p className="performance-privacy-note">{!member.department ? "Assign a department in Team to see department-specific KPI templates." : `Templates for ${member.department}: ${departmentKpiTemplates.map((template) => template.title).join(" · ")}. HR and compensation decisions require human review.`}</p>
+      <p className="performance-privacy-note">{!member.department ? "Assign a department in Team to see department-specific KPI templates." : `Templates for ${member.department}${member.title ? ` · ${member.title}` : ""}: ${departmentKpiTemplates.map((template) => template.title).join(" · ")}. HR and compensation decisions require human review.`}</p>
     </>}
     {kpiGoals?.length ? <div className="kpi-goal-grid">{kpiGoals.map((goal) => {
       const actual = kpiActuals.get(goal.id) ?? 0;

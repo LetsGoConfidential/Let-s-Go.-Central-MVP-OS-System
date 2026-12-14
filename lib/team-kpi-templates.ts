@@ -58,13 +58,14 @@ const departments: Array<{ matches: string[]; templates: TeamKpiTemplate[] }> = 
   ] },
 ];
 
-export function getTeamKpiTemplates(department: string | null | undefined): TeamKpiTemplate[] {
-  const normalized = (department ?? "").trim().toLowerCase();
-  const group = departments.find(({ matches }) => matches.some((match) => normalized.includes(match)));
-  const templates = [...common, ...(group?.templates ?? [])];
-  if (normalized.includes("sales") && !templates.some((template) => template.id === "leads-won")) {
-    templates.push({ id: "leads-won", title: "Deals won", metricKey: "leads_won", unit: "count", description: "Automatically counts owned leads that reached Won during the period." });
+export function getTeamKpiTemplates(department: string | null | undefined, title?: string | null): TeamKpiTemplate[] {
+  const normalized = [department, title].map((value) => (value ?? "").trim().toLowerCase()).filter(Boolean);
+  const groups = departments.filter(({ matches }) => matches.some((match) => normalized.some((value) => value.includes(match))));
+  const templates = [...common, ...groups.flatMap((group) => group.templates)];
+  const uniqueTemplates = [...new Map(templates.map((template) => [template.id, template])).values()];
+  if (normalized.some((value) => value.includes("sales")) && !uniqueTemplates.some((template) => template.id === "leads-won")) {
+    uniqueTemplates.push({ id: "leads-won", title: "Deals won", metricKey: "leads_won", unit: "count", description: "Automatically counts owned leads that reached Won during the period." });
   }
-  templates.push({ id: "custom", title: "Custom department KPI", metricKey: "custom", unit: "count", description: "Enter a department-specific measure. Managers must add evidence with every progress update." });
-  return templates;
+  uniqueTemplates.push({ id: "custom", title: "Custom department KPI", metricKey: "custom", unit: "count", description: "Enter a department-specific measure. Managers must add evidence with every progress update." });
+  return uniqueTemplates;
 }
