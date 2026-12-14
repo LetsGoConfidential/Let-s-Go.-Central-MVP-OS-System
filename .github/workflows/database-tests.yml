@@ -33,4 +33,17 @@ jobs:
         run: supabase db reset
 
       - name: Verify tenant isolation and role policies
-        run: supabase test db
+        shell: bash
+        run: |
+          set +e
+          supabase test db 2>&1 | tee "$RUNNER_TEMP/database-tests.log"
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            while IFS= read -r line; do
+              line=${line//'%'/'%25'}
+              line=${line//$'\r'/'%0D'}
+              line=${line//$'\n'/'%0A'}
+              echo "::error title=pgTAP failure::$line"
+            done < <(grep -E '(^not ok |^ERROR:|^Bail out!|Failed test|Looks like you failed)' "$RUNNER_TEMP/database-tests.log" | tail -n 20)
+          fi
+          exit "$result"
