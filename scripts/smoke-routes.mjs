@@ -86,7 +86,11 @@ async function checkSafeLoginDestination() {
   const unsafe = await request("/login?next=https%3A%2F%2Fevil.example");
   const unsafeHtml = await unsafe.text();
   assert.ok(unsafeHtml.includes('name="next" value="/workspace"'), "login form should reject external destinations");
-  console.log("PASS login preserves safe workspace destinations and rejects external ones");
+  const failedSignIn = await request("/login?error=invalid-credentials");
+  const failedSignInHtml = await failedSignIn.text();
+  assert.ok(failedSignInHtml.includes("finish setup from their invitation email"), "failed sign-in should explain that invited teammates must finish setup");
+  assert.ok(failedSignInHtml.includes("use Forgot your password"), "failed sign-in should point configured users to password recovery");
+  console.log("PASS login preserves safe destinations, rejects external ones, and explains sign-in recovery");
 }
 
 async function checkSecurityHeaders() {
