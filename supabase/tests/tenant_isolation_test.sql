@@ -1,6 +1,6 @@
 begin;
 
-select plan(489);
+select plan(490);
 
 select ok(not exists (
   select 1
@@ -1989,10 +1989,15 @@ set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
 insert into public.leave_requests (organization_id, member_id, leave_type, start_date, end_date, reason)
 values ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005', 'Personal', current_setting('test.roster_sunday')::date + 1, current_setting('test.roster_sunday')::date + 1, 'Roster off day leave test');
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
-select throws_ok(
+select results_eq(
   $$select public.review_leave_request('20000000-0000-4000-8000-000000000001', (select id from public.leave_requests where reason = 'Roster off day leave test'), 'approved')$$,
-  '22023', 'The selected dates are not working days on this employee roster',
-  'HR cannot approve paid leave on an employee roster off day'
+  $$values (true)$$,
+  'HR can approve leave on an employee roster off day without charging a day'
+);
+select results_eq(
+  $$select used_days from public.get_leave_usage('20000000-0000-4000-8000-000000000001', extract(year from current_setting('test.roster_sunday')::date)::integer) where member_id = '10000000-0000-4000-8000-000000000005' and leave_type = 'Personal'$$,
+  $$values (1::numeric)$$,
+  'Roster off-day leave does not reduce the approved leave balance'
 );
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
 select throws_ok(

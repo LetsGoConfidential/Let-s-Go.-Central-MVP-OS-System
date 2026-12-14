@@ -2,11 +2,11 @@
 
 Updated 2026-12-14.
 
-Leave approval and used-day summaries share a server-side workday calculation. It follows the employee's latest effective seven-day roster, excludes active organization holidays, and preserves a Monday-Friday default before a roster exists. Paid requests with no workdays on the employee's roster are rejected.
+Leave approval and used-day summaries share a server-side workday calculation. It follows the employee's latest effective seven-day roster, excludes active organization holidays, and preserves a Monday-Friday default before a roster exists. Requests on roster off-days or active holidays keep the existing behavior: HR may approve them, and they do not deduct a paid day.
 
 The `get_leave_usage` RPC returns team aggregates only to members with `hr.leave.manage`; other members receive their own totals. It does not return shift times or roster rows.
 
-Migration: `20261214095526_roster_aware_leave_usage.sql`. The database suite now plans 488 assertions, including Sunday shifts, roster off-days, and tenant/self-only aggregate access. Local migration replay still requires Docker; GitHub database workflow verification is pending.
+Migration: `20261214095526_roster_aware_leave_usage.sql`. The database suite now plans 490 assertions, including Sunday shifts, roster off-days, and tenant/self-only aggregate access. Local migration replay still requires Docker; GitHub database workflow verification is pending.
 
 ## Release follow-through
 

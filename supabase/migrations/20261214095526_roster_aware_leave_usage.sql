@@ -84,9 +84,6 @@ begin
         raise exception 'Leave allocation is required for this leave type and year' using errcode = '22023';
       end if;
 
-      if requested_days <= 0 then
-        raise exception 'The selected dates are not working days on this employee roster' using errcode = '22023';
-      end if;
       if allocation - approved_days < requested_days then
         raise exception 'Insufficient leave balance for the requested dates' using errcode = '22023';
       end if;
