@@ -9,6 +9,7 @@ export async function proxy(request: NextRequest) {
       const destination = request.nextUrl.clone();
       destination.pathname = "/login";
       destination.searchParams.set("error", "configuration");
+      destination.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(destination);
     }
     return response;
@@ -36,6 +37,7 @@ export async function proxy(request: NextRequest) {
       const destination = request.nextUrl.clone();
       destination.pathname = "/login";
       destination.searchParams.set("error", "auth-unavailable");
+      destination.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
       return NextResponse.redirect(destination);
     }
     return response;
@@ -43,11 +45,20 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith("/workspace") && !user) {
     const destination = request.nextUrl.clone();
     destination.pathname = "/login";
+    destination.searchParams.set("next", `${request.nextUrl.pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(destination);
   }
   if (request.nextUrl.pathname === "/login" && user) {
-    const destination = request.nextUrl.clone();
-    destination.pathname = "/workspace";
+    const requested = request.nextUrl.searchParams.get("next") ?? "/workspace";
+    let destination: URL;
+    try {
+      const candidate = new URL(requested, request.nextUrl.origin);
+      destination = candidate.origin === request.nextUrl.origin && /^\/workspace(?:\/|$)/.test(candidate.pathname)
+        ? candidate
+        : new URL("/workspace", request.nextUrl.origin);
+    } catch {
+      destination = new URL("/workspace", request.nextUrl.origin);
+    }
     return NextResponse.redirect(destination);
   }
   return response;

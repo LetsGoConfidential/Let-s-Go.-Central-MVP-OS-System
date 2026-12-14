@@ -4,9 +4,20 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
+function getSafeWorkspaceDestination(value: string) {
+  try {
+    const url = new URL(value, "http://workspace.local");
+    if (url.origin !== "http://workspace.local" || !/^\/workspace(?:\/|$)/.test(url.pathname)) return "/workspace";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/workspace";
+  }
+}
+
 export async function signIn(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const destination = getSafeWorkspaceDestination(String(formData.get("next") ?? ""));
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !password || password.length > 128) redirect("/login?error=missing-fields");
   if (!isSupabaseConfigured()) redirect("/login?error=configuration");
 
@@ -18,7 +29,7 @@ export async function signIn(formData: FormData) {
     redirect("/login?error=auth-unavailable");
   }
   if (error) redirect("/login?error=invalid-credentials");
-  redirect("/workspace");
+  redirect(destination);
 }
 
 export async function requestPasswordReset(formData: FormData) {

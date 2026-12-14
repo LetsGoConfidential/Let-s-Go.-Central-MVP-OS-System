@@ -28,6 +28,7 @@ const orgName = (row: Membership) =>
   (Array.isArray(row.organizations) ? row.organizations[0] : row.organizations)?.name ?? "Agency workspace";
 
 function HubSection({ title, cards }: { title: string; cards: HubCard[] }) {
+  if (!cards.length) return null;
   return (
     <section className="documents-hub-section" aria-label={title}>
       <div className="leads-heading">
@@ -68,11 +69,15 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
 
   const orgId = membership.organization_id;
   const organization = encodeURIComponent(orgId);
+  const [{ data: canManageFinance }, { data: canViewWorkspace }] = await Promise.all([
+    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "finance.manage" }),
+    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "workspace.write" }),
+  ]);
   const billing = `/workspace/finance?organization=${organization}`;
   const reports = `/workspace/reports?organization=${organization}`;
   const people = `/workspace/people?organization=${organization}`;
 
-  const billingCards: HubCard[] = [
+  const billingCards: HubCard[] = canManageFinance ? [
     {
       title: "Invoices & payments",
       description: "Create invoices, track receivables, record payments, credits, and refunds.",
@@ -94,21 +99,21 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
       status: "Available · finance access",
       icon: CalendarDays,
     },
-  ];
+  ] : [];
 
   const peopleCards: HubCard[] = [
     {
       title: "Employee contracts & HR files",
-      description: "Manage private employee documents; visibility is controlled by HR permissions.",
+      description: "HR manages private employee files; employees can view files shared with their account.",
       href: `/workspace/people/documents?organization=${organization}`,
-      status: "Available · HR access",
+      status: "Available · HR/self access",
       icon: FileText,
     },
     {
       title: "Salary statements",
       description: "Employees see their own approved statements; payroll roles manage monthly runs.",
       href: `/workspace/people/payroll?organization=${organization}`,
-      status: "Available · payroll access",
+      status: "Available · payroll/self access",
       icon: WalletCards,
     },
     {
@@ -120,7 +125,7 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
     },
   ];
 
-  const reportingCards: HubCard[] = [
+  const reportingCards: HubCard[] = canViewWorkspace ? [
     {
       title: "Client reports",
       description: "Review client health and delivery metrics before sharing a monthly update.",
@@ -142,7 +147,7 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
       status: "Available",
       icon: BriefcaseBusiness,
     },
-  ];
+  ] : [];
 
   return (
     <main className="app-shell">

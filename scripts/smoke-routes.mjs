@@ -61,6 +61,32 @@ async function checkPublicPage(path, expectedText) {
   console.log(`PASS ${path} returns 200 with expected page content`);
 }
 
+async function checkLoginEntry() {
+  const response = await request("/");
+  assert.equal(response.status, 307, "/ should send visitors to the standalone login panel");
+  assert.equal(new URL(response.headers.get("location"), baseUrl).pathname, "/login");
+  console.log("PASS / opens the standalone login panel");
+}
+
+async function checkPreviewAttendanceLink() {
+  const response = await request("/preview");
+  const html = await response.text();
+  assert.equal(response.status, 200, "/preview should remain available");
+  assert.ok(html.includes("Attendance &amp; Payroll"), "preview should show Attendance & Payroll in its workspace navigation");
+  assert.ok(html.includes('href="/workspace/people"'), "Attendance & Payroll should open the protected people workspace");
+  console.log("PASS preview shows an Attendance & Payroll link to the protected workspace");
+}
+
+async function checkSafeLoginDestination() {
+  const safe = await request("/login?next=%2Fworkspace%2Fpeople%3Forganization%3Ddemo");
+  const safeHtml = await safe.text();
+  assert.ok(safeHtml.includes('name="next" value="/workspace/people?organization=demo"'), "login form should preserve an internal workspace destination");
+  const unsafe = await request("/login?next=https%3A%2F%2Fevil.example");
+  const unsafeHtml = await unsafe.text();
+  assert.ok(unsafeHtml.includes('name="next" value="/workspace"'), "login form should reject external destinations");
+  console.log("PASS login preserves safe workspace destinations and rejects external ones");
+}
+
 async function checkSecurityHeaders() {
   const response = await request("/login");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
@@ -78,7 +104,9 @@ async function checkProtectedRedirect(path) {
   assert.equal(response.status, 307, `${path} should redirect unauthenticated visitors`);
   const location = response.headers.get("location");
   assert.ok(location, `${path} should provide a sign-in redirect`);
-  assert.equal(new URL(location, baseUrl).pathname, "/login", `${path} should redirect to sign-in`);
+  const destination = new URL(location, baseUrl);
+  assert.equal(destination.pathname, "/login", `${path} should redirect to sign-in`);
+  assert.equal(destination.searchParams.get("next"), path, `${path} should be restored after sign-in`);
   console.log(`PASS ${path} redirects unauthenticated visitors to /login`);
 }
 
@@ -107,7 +135,11 @@ async function checkFailedAuthExchange() {
 try {
   await waitForServer();
 
+  await checkLoginEntry();
+  await checkPublicPage("/preview", "Illustrative preview");
+  await checkPreviewAttendanceLink();
   await checkPublicPage("/login", "Welcome back");
+  await checkSafeLoginDestination();
   await checkSecurityHeaders();
   await checkPublicPage("/register", "Join your team");
   await checkPublicPage("/auth/invitation-error", "Invitation not available");

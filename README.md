@@ -17,7 +17,7 @@ Let’s Go Central is an agency operating system for sales, client management, p
 3. Copy `.env.example` to `.env.local` and add the Supabase project URL and publishable key.
 4. Run `pnpm exec supabase start` for local services.
 5. Run `pnpm exec supabase db reset` to apply all migrations and insert the Let’s Go Digitals starter tenant.
-6. Run `pnpm dev` and open `http://localhost:3000`. If Supabase values are missing, the login page stays in preview mode and disables sign-in instead of throwing a server error.
+6. Run `pnpm dev` and open `http://localhost:3000`. The root route opens the standalone login screen; the Figma-inspired UI preview is available at `/preview`. If Supabase values are missing, the login page stays in setup mode and disables sign-in instead of throwing a server error.
 
 ### Local role demo logins
 
@@ -46,7 +46,7 @@ To run the Supabase row-level-security checks locally, start the disposable loca
 
 After applying migrations locally, refresh the checked-in database type snapshot with `pnpm db:types`. This command uses the Supabase CLI and the local database schema; run it after each schema change and review the generated diff before committing.
 
-The root route (`/`) is a Figma-inspired illustrative preview. After configuring Supabase and linking the founder account to the seeded tenant (or creating a workspace through `/workspace` onboarding), the dashboard shows live organization-scoped counts and audit activity. The workspace picker only lists active memberships. Never expose a service-role key in the browser.
+The root route (`/`) is the standalone login entry point, and authenticated requests to `/login` redirect into the workspace. Protected deep links retain their destination through sign-in. The Figma-inspired illustrative UI is at `/preview`; its Attendance & Payroll entry opens the protected people workspace after authentication. After configuring Supabase and linking the founder account to the seeded tenant (or creating a workspace through `/workspace` onboarding), the dashboard shows live organization-scoped counts and audit activity. The workspace picker only lists active memberships. Never expose a service-role key in the browser.
 
 To send team invitations and password reset links, configure `SUPABASE_SERVICE_ROLE_KEY` as a server-only environment variable, set `NEXT_PUBLIC_SITE_URL` to the app's public origin, allow `/auth/callback` in Supabase Auth redirect URLs, and configure Auth email delivery. Existing Supabase accounts can be added directly to the organization by an authorized administrator. New accounts accept the emailed invitation before their membership becomes active. The login page sends password reset links with a non-enumerating response; the authenticated reset page requires at least 12 characters.
 
