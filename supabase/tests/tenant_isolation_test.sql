@@ -1,6 +1,6 @@
 begin;
 
-select plan(481);
+select plan(482);
 
 select ok(not exists (
   select 1
@@ -18,6 +18,14 @@ select ok(not exists (
       select 1 from unnest(p.proconfig) setting where setting like 'search_path=%'
     ))
 ), 'Every public SECURITY DEFINER function pins its search_path');
+select ok(not exists (
+  select 1
+  from pg_catalog.pg_proc p
+  join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prosecdef
+    and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    and position('auth.uid()' in lower(pg_catalog.pg_get_functiondef(p.oid))) = 0
+), 'Every authenticated-callable public SECURITY DEFINER function checks the caller identity');
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
