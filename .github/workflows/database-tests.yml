@@ -39,11 +39,15 @@ jobs:
           supabase test db 2>&1 | tee "$RUNNER_TEMP/database-tests.log"
           result=${PIPESTATUS[0]}
           if [ "$result" -ne 0 ]; then
+            diagnostics=$(grep -Ei '(not ok|error|failed|bail out|plan|looks like)' "$RUNNER_TEMP/database-tests.log" | tail -n 20)
+            if [ -z "$diagnostics" ]; then
+              diagnostics=$(tail -n 20 "$RUNNER_TEMP/database-tests.log")
+            fi
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
               line=${line//$'\n'/'%0A'}
               echo "::error title=pgTAP failure::$line"
-            done < <(grep -E '(^not ok |^ERROR:|^Bail out!|Failed test|Looks like you failed)' "$RUNNER_TEMP/database-tests.log" | tail -n 20)
+            done <<< "$diagnostics"
           fi
           exit "$result"
