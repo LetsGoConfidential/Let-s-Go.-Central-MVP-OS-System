@@ -6,6 +6,7 @@ import { recordAttendance, requestAttendanceCorrection, reviewAttendanceCorrecti
 import { AttendancePolicyCard } from "./AttendancePolicyCard";
 import { WeeklyShiftEditor } from "./WeeklyShiftEditor";
 import { LiveHours, LiveHoursTable } from "./live-hours";
+import { AttendanceRosterTable } from "./roster-table";
 
 type OrganizationInfo = { name: string; timezone: string } | { name: string; timezone: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
@@ -32,7 +33,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   const oldestCorrectionDay = new Date(`${orgToday}T12:00:00Z`);
   oldestCorrectionDay.setUTCDate(oldestCorrectionDay.getUTCDate() - 90);
   const oldestCorrectionDate = oldestCorrectionDay.toISOString().slice(0, 10);
-  const [{ data: canManage }, { data: records }, { data: corrections }, { data: mineRecords }, { data: shifts }, { data: attendancePolicy }, { data: rawMonthlySummary }] = await Promise.all([
+  const [{ data: canManage }, { data: records }, { data: corrections }, { data: mineRecords }, { data: shifts }, { data: attendancePolicy }, { data: rawMonthlySummary }, { data: todayAttendance }] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
     supabase.from("attendance_days").select("id,member_id,work_date,checked_in_at,checked_out_at,scheduled_start_at,late_grace_minutes_at_checkin,late_minutes").eq("organization_id", orgId).order("work_date", { ascending: false }).limit(60),
     supabase.from("attendance_corrections").select("id,attendance_id,member_id,proposed_check_in,proposed_check_out,reason,status,created_at").eq("organization_id", orgId).order("created_at", { ascending: false }).limit(100),
@@ -40,6 +41,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
     supabase.from("employee_shift_schedules").select("id,member_id,weekday,is_working_day,starts_at,ends_at,break_minutes,effective_from").eq("organization_id", orgId).lte("effective_from", orgToday).order("effective_from", { ascending: false }),
     supabase.from("attendance_policies").select("late_grace_minutes").eq("organization_id", orgId).maybeSingle(),
     supabase.rpc("attendance_month_summary", { target_org: orgId, target_month: monthStart }),
+    supabase.from("attendance_days").select("member_id,checked_in_at,checked_out_at,late_minutes").eq("organization_id", orgId).eq("work_date", orgToday),
   ]);
   const monthlySummary = (rawMonthlySummary ?? []) as { member_id: string; days_present: number; completed_days: number; elapsed_seconds: number; late_days: number }[];
   const attendanceIds = [...new Set((corrections ?? []).map((row) => row.attendance_id))];
@@ -101,6 +103,24 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
           </> : <section className="metrics-grid attendance-month-metrics" aria-label="My attendance totals for selected month"><article className="metric card"><div className="metric-top"><span>Days present</span></div><div className="metric-value">{myMonthlySummary?.days_present ?? 0}</div><div className="live-metric-detail">Recorded this month</div></article><article className="metric card"><div className="metric-top"><span>Completed shifts</span></div><div className="metric-value">{myMonthlySummary?.completed_days ?? 0}</div><div className="live-metric-detail">Checked in and out</div></article><article className="metric card"><div className="metric-top"><span>Elapsed hours</span></div><div className="metric-value">{monthHours(Number(myMonthlySummary?.elapsed_seconds ?? 0))}</div><div className="live-metric-detail">Includes breaks and live open shifts</div></article><article className="metric card"><div className="metric-top"><span>Late arrivals</span></div><div className="metric-value">{myMonthlySummary?.late_days ?? 0}</div><div className="live-metric-detail">Days beyond the saved grace period</div></article></section>}
           <p className="data-note role-note attendance-month-note">Elapsed time runs from check-in to check-out, includes scheduled breaks, and updates during open shifts. It is a time summary, not a payroll calculation.</p>
         </section>
+        {canManage && <section className="card leads-card attendance-roster-card" aria-labelledby="attendance-roster-title">
+          <div className="leads-heading"><div><h2 id="attendance-roster-title">Today’s team roster</h2><p>Live shift coverage for {dateLabel(orgToday)} · organization time zone: {timezone}.</p></div><a className="people-roster-link" href={`/workspace/people?organization=${orgId}`}>People operations overview →</a></div>
+          {(activeMembers ?? []).length ? <AttendanceRosterTable timezone={timezone} rows={(activeMembers ?? []).map((member) => {
+            const shift = scheduleByMemberWeekday.get(`${member.user_id}:${todayWeekday}`);
+            const attendance = (todayAttendance ?? []).find((row) => row.member_id === member.user_id);
+            return {
+              id: member.user_id,
+              employee: names.get(member.user_id) ?? "Team member",
+              department: member.department ?? "Unassigned",
+              schedule: !shift ? "No shift assigned" : shift.is_working_day ? `${shift.starts_at?.slice(0, 5) ?? "—"}–${shift.ends_at?.slice(0, 5) ?? "—"}` : "Day off",
+              isScheduled: Boolean(shift?.is_working_day),
+              checkedInAt: attendance?.checked_in_at ?? null,
+              checkedOutAt: attendance?.checked_out_at ?? null,
+              lateMinutes: attendance?.late_minutes ?? 0,
+            };
+          })} /> : <div className="empty-state">No active team members were found.</div>}
+          <p className="data-note role-note">Elapsed time includes scheduled breaks. Use the approved payroll run for pay calculations; this live view is operational guidance.</p>
+        </section>}
         {message && <div className={success ? "success-banner" : "auth-error"} role="status">{message}</div>}
         <section className="team-detail-grid"><article className="card new-lead-card"><div className="leads-heading"><div><h2>Today</h2><p>One check-in and one check-out per organization workday.</p></div></div><div className="employee-kpi-list"><div className="employee-kpi-row"><span>Checked in</span><b>{dateTime(mine?.checked_in_at ?? null, timezone)}</b></div><div className="employee-kpi-row"><span>Checked out</span><b>{dateTime(mine?.checked_out_at ?? null, timezone)}</b></div><LiveHours checkedInAt={mine?.checked_in_at ?? null} checkedOutAt={mine?.checked_out_at ?? null}/>{mine?.scheduled_start_at && <div className="employee-kpi-row"><span>Arrival vs shift</span><b>{mine.late_minutes && mine.late_minutes > 0 ? `${mine.late_minutes} min late beyond grace` : "On time / within grace"}</b></div>}<div className="employee-kpi-row"><span>Today’s shift</span><b>{myShift ? myShift.is_working_day ? `${myShift.starts_at?.slice(0, 5)}–${myShift.ends_at?.slice(0, 5)}` : "Day off" : "No shift assigned"}</b></div>{myShift?.is_working_day && <div className="employee-kpi-row"><span>Scheduled break</span><b>{myShift.break_minutes} min</b></div>}</div><div className="stage-form">{!mine ? <form action={recordAttendance}><input type="hidden" name="organization_id" value={orgId}/><input type="hidden" name="action_name" value="check_in"/><button className="primary-button" type="submit">Check in</button></form> : !mine.checked_out_at ? <form action={recordAttendance}><input type="hidden" name="organization_id" value={orgId}/><input type="hidden" name="action_name" value="check_out"/><button className="primary-button" type="submit">Check out</button></form> : <span className="live-metric-detail">Day complete</span>}</div><p className="form-help">Elapsed hours count from check-in and do not deduct scheduled breaks. Use approved attendance for payroll review.</p></article>
           <article className="card leads-card"><div className="leads-heading"><div><h2>{canManage ? "Team attendance" : "My recent attendance"}</h2><p>{canManage ? "Visible to HR, owners and admins, or teammates explicitly granted attendance access. Elapsed time includes any scheduled break." : "Only your personal attendance records are shown."}</p></div></div>{records?.length ? <div className="table-scroll"><table className="lead-table"><thead><tr>{canManage && <th>Employee</th>}<th>Work date</th><th>Check in</th><th>Check out</th><th>Elapsed</th><th>Arrival</th></tr></thead><LiveHoursTable showEmployee={Boolean(canManage)} rows={(records ?? []).map((row) => ({ id: row.id, employee: names.get(row.member_id) ?? "Team member", workDate: dateLabel(row.work_date), checkIn: dateTime(row.checked_in_at, timezone), checkOut: dateTime(row.checked_out_at, timezone), checked_in_at: row.checked_in_at, checked_out_at: row.checked_out_at, scheduled_start_at: row.scheduled_start_at, late_grace_minutes_at_checkin: row.late_grace_minutes_at_checkin, late_minutes: row.late_minutes }))}/></table></div> : <div className="empty-state">No attendance has been recorded yet.</div>}</article>
