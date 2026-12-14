@@ -1,14 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
+import { buildPayrollCsv } from "@/lib/payroll-csv.mjs";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const pageSize = 500;
 const maxEntries = 10_000;
-
-function csvCell(value: string | number | null) {
-  let text = value === null ? "" : String(value);
-  if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -76,35 +71,13 @@ export async function GET(request: Request) {
     for (const profile of profiles ?? []) names.set(profile.id, profile.full_name || "Team member");
   }
 
-  const heading = [
-    "Pay period start", "Pay period end", "Payroll status", "Employee", "Currency",
-    ...(canReviewAttendance ? ["Attendance days present", "Elapsed attendance hours"] : []),
-    "Base salary", "Monthly allowance", "Bonus", "Other additions", "Deductions", "Net pay",
-  ];
-  const rows = entries.map((entry) => [
-    run.period_start,
-    run.period_end,
-    run.status,
-    names.get(entry.member_id) ?? "Team member",
-    entry.currency.trim(),
-    ...(canReviewAttendance ? [
-      attendanceByMember.get(entry.member_id)?.days_present ?? 0,
-      Number((Number(attendanceByMember.get(entry.member_id)?.elapsed_seconds ?? 0) / 3600).toFixed(2)),
-    ] : []),
-    entry.base_salary,
-    entry.monthly_allowance,
-    entry.bonus_paid,
-    entry.other_additions,
-    entry.deductions,
-    entry.net_pay,
-  ].map(csvCell).join(","));
   const { error: auditError } = await supabase.rpc("log_payroll_export", {
     target_org: organizationId,
     target_run: runId,
   });
   if (auditError) return new Response("Payroll export could not be recorded", { status: 503 });
-  const csv = [heading.map(csvCell).join(","), ...rows].join("\r\n");
-  return new Response(`\uFEFF${csv}`, {
+  const csv = buildPayrollCsv({ run, entries, names, attendanceByMember, includeAttendance: Boolean(canReviewAttendance) });
+  return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="central-payroll-${run.period_start}.csv"`,

@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test:bank-crypto": "node scripts/test-bank-details-crypto.mjs",
+    "test:payroll-csv": "node --test scripts/test-payroll-csv.mjs",
     "preflight": "node scripts/preflight.mjs",
     "db:push:remote": "node scripts/db-push-remote.mjs",
     "demo:seed": "node scripts/seed-demo-users.mjs",

@@ -46,6 +46,9 @@ jobs:
       - name: Type-check
         run: pnpm exec tsc --noEmit
 
+      - name: Test payroll CSV access and formatting
+        run: pnpm test:payroll-csv
+
       - name: Build production app
         run: pnpm build
 
