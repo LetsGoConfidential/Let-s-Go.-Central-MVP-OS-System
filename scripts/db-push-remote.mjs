@@ -61,7 +61,7 @@ if (!isProjectDirectHost && !isProjectPooler) {
 
 if (!database.searchParams.has("sslmode")) database.searchParams.set("sslmode", "require");
 const migrations = readdirSync(resolve(root, "supabase", "migrations"))
-  .filter((name) => /^\d{12}_.+\.sql$/.test(name));
+  .filter((name) => /^\d{14}_.+\.sql$/.test(name));
 if (!migrations.length) fail("No Supabase migrations were found in this checkout.");
 mkdirSync(cliHome, { recursive: true });
 const childEnv = { ...env, SUPABASE_HOME: cliHome, SUPABASE_NO_UPDATE_NOTIFIER: "1" };

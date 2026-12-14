@@ -104,11 +104,15 @@ report("AI provider configuration", aiConfigured || !aiStarted, aiConfigured ? "
 
 const migrationDir = resolve(root, "supabase", "migrations");
 const migrations = existsSync(migrationDir)
-  ? readdirSync(migrationDir).filter((name) => /^\d{12}_.+\.sql$/.test(name)).sort()
+  ? readdirSync(migrationDir).filter((name) => /^\d{14}_.+\.sql$/.test(name)).sort()
   : [];
-const migrationNumbers = migrations.map((name) => Number(name.slice(8, 12)));
-const sequential = migrationNumbers.length > 0 && migrationNumbers.every((value, index) => value === index + 1);
-report("database migrations", sequential, sequential ? `${migrations.length} ordered files found` : `expected a continuous sequence starting at 0001, found ${migrations.length} files`);
+const migrationVersions = migrations.map((name) => name.slice(0, 14));
+const uniqueMigrationVersions = new Set(migrationVersions).size === migrationVersions.length;
+const orderedMigrations = migrationVersions.every((version, index) => index === 0 || migrationVersions[index - 1] < version);
+const validMigrationFiles = existsSync(migrationDir)
+  && readdirSync(migrationDir).filter((name) => name.endsWith(".sql")).length === migrations.length;
+const migrationsValid = migrations.length > 0 && uniqueMigrationVersions && orderedMigrations && validMigrationFiles;
+report("database migrations", migrationsValid, migrationsValid ? `${migrations.length} unique, timestamped files in order` : `expected unique, ascending 14-digit timestamp files; found ${migrations.length} valid files`);
 report("tenant isolation pgTAP suite", existsSync(resolve(root, "supabase", "tests", "tenant_isolation_test.sql")), "cross-tenant and read-only role checks");
 const packageJson = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
 report("database test command", packageJson.scripts?.["db:test"] === "pnpm exec supabase test db", "pnpm db:test");

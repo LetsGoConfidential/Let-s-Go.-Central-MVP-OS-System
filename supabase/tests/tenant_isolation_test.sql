@@ -1,6 +1,6 @@
 begin;
 
-select plan(477);
+select plan(479);
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
@@ -51,6 +51,10 @@ select ok((
   where schemaname = 'public' and tablename = 'org_members' and cmd = 'UPDATE'
     and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
 ), 'Membership updates are limited to management and the guarded self-service email preference policy');
+select ok(position('has_org_permission' in pg_get_functiondef('public.run_task_automation(uuid,uuid,text)'::regprocedure)) > 0,
+  'Manual automation runs enforce workspace permission in the exposed RPC');
+select ok(position('has_org_permission' in pg_get_functiondef('public.retry_automation_run(uuid,uuid,text)'::regprocedure)) > 0,
+  'Automation retries enforce workspace permission in the exposed RPC');
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
