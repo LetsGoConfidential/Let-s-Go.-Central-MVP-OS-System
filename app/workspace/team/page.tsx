@@ -20,13 +20,14 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const membership = memberships.find((item) => item.organization_id === params.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
-  const [{ data: members }, { data: tasks }, { data: invitations }, { data: canManage }, { data: canInvite }, { data: canManageKpis }, { data: kpiTemplates }] = await Promise.all([
+  const { data: canManageKpis } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" });
+  if (!canManageKpis) redirect(`/workspace/team/${user.id}?organization=${encodeURIComponent(organizationId)}`);
+  const [{ data: members }, { data: tasks }, { data: invitations }, { data: canManage }, { data: canInvite }, { data: kpiTemplates }] = await Promise.all([
     supabase.from("org_members").select("user_id,role,title,department,status,joined_at").eq("organization_id", organizationId).in("status", ["active", "suspended"]).neq("role", "client").order("created_at"),
     supabase.from("tasks").select("assignee_id,status,due_at").eq("organization_id", organizationId),
     supabase.from("org_invitations").select("id,email,role,created_at").eq("organization_id", organizationId).eq("status", "pending").order("created_at", { ascending: false }),
     supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "organization.manage" }),
     supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "hr.people.invite" }),
-    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" }),
     supabase.from("organization_kpi_templates").select("id,department,title,definition,source,unit,default_target,active").eq("organization_id", organizationId).order("department").order("title"),
   ]);
   const userIds = (members ?? []).map((row) => row.user_id);

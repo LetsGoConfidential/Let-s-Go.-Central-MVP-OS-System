@@ -39,20 +39,22 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
+  const { data: canManage } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" });
+  if (!canManage && memberId !== user.id) redirect(`/workspace/team/${user.id}?organization=${encodeURIComponent(organizationId)}`);
   const org = orgInfo(membership);
   const orgCurrency = /^[A-Z]{3}$/.test(org.currency) ? org.currency : "INR";
-  const [{ data: member }, { data: canManage }, { count: openTaskCount }, { count: overdueTaskCount }, { count: completedTaskCount }] = await Promise.all([
+  const [{ data: member }, { count: openTaskCount }, { count: overdueTaskCount }, { count: completedTaskCount }] = await Promise.all([
     supabase.from("org_members").select("user_id,role,title,department,status,joined_at,created_at").eq("organization_id", organizationId).eq("user_id", memberId).in("status", ["active", "suspended"]).neq("role", "client").maybeSingle(),
-    supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" }),
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", organizationId).eq("assignee_id", memberId).neq("status", "done"),
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", organizationId).eq("assignee_id", memberId).neq("status", "done").lt("due_at", new Date().toISOString()),
     supabase.from("tasks").select("id", { count: "exact", head: true }).eq("organization_id", organizationId).eq("assignee_id", memberId).eq("status", "done"),
   ]);
   if (!member) notFound();
-  const [{ data: profile }, { data: tasks }, { data: projectRows }] = await Promise.all([
+  const { data: tasks } = await supabase.from("tasks").select("id,title,status,priority,due_at,completed_at,project_id,created_at").eq("organization_id", organizationId).eq("assignee_id", memberId).order("created_at", { ascending: false }).limit(30);
+  const projectIds = [...new Set((tasks ?? []).flatMap((task) => task.project_id ? [task.project_id] : []))];
+  const [{ data: profile }, { data: projectRows }] = await Promise.all([
     supabase.from("profiles").select("id,full_name,avatar_url").eq("id", memberId).maybeSingle(),
-    supabase.from("tasks").select("id,title,status,priority,due_at,completed_at,project_id,created_at").eq("organization_id", organizationId).eq("assignee_id", memberId).order("created_at", { ascending: false }).limit(30),
-    supabase.from("projects").select("id,name").eq("organization_id", organizationId),
+    projectIds.length ? supabase.from("projects").select("id,name").eq("organization_id", organizationId).in("id", projectIds) : Promise.resolve({ data: [] }),
   ]);
   const reviewsQuery = canManage ? supabase.from("team_performance_reviews").select("id,author_id,updated_by,period_start,delivery_score,communication_score,ownership_score,client_care_score,highlights,growth_focus,manager_notes,created_at,updated_at").eq("organization_id", organizationId).eq("member_id", memberId).order("period_start", { ascending: false }).limit(12) : Promise.resolve({ data: [] });
   const [{ data: reviews }, { data: kpiGoals }] = await Promise.all([

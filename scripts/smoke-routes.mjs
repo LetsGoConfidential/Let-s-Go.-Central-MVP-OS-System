@@ -178,9 +178,22 @@ async function checkDefaultPeopleTenant() {
   console.log("PASS Workspace and Attendance & Payroll default to Let’s Go Digitals without overriding explicit tenant selection");
 }
 
+async function checkRoleAwareKpiAccess() {
+  const workspace = await readFile(join(process.cwd(), "app", "workspace", "page.tsx"), "utf8");
+  const team = await readFile(join(process.cwd(), "app", "workspace", "team", "page.tsx"), "utf8");
+  const member = await readFile(join(process.cwd(), "app", "workspace", "team", "[memberId]", "page.tsx"), "utf8");
+  const people = await readFile(join(process.cwd(), "app", "workspace", "people", "page.tsx"), "utf8");
+  assert.ok(workspace.includes('(canWrite || canManageTeam || selfOnly)'), "employee overview should expose its own KPI destination");
+  assert.ok(team.includes('if (!canManageKpis) redirect(`/workspace/team/${user.id}?organization='), "team directory should redirect non-managers to their own scorecard");
+  assert.ok(member.includes('if (!canManage && memberId !== user.id) redirect(`/workspace/team/${user.id}?organization='), "non-managers should not open another member scorecard");
+  assert.ok(people.includes('canManageKpis ? `/workspace/team?organization=${orgId}` : `/workspace/team/${user.id}?organization=${orgId}`'), "people hub should direct managers to team KPIs and employees to their own scorecard");
+  console.log("PASS employee KPI navigation stays self-scoped while managers retain the team dashboard");
+}
+
 try {
   await checkWorkspacePeopleNavigation();
   await checkDefaultPeopleTenant();
+  await checkRoleAwareKpiAccess();
   await waitForServer();
 
   await checkLoginEntry();
