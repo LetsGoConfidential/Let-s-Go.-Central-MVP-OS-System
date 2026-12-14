@@ -1814,7 +1814,7 @@ select ok(
   'Monthly attendance report calculates positive elapsed hours for completed shifts'
 );
 select is(
-  (select count(*)::integer from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date - interval '1 month')),
+  (select count(*)::integer from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', (current_setting('test.attendance_month')::date - interval '1 month')::date)),
   1,
   'Monthly attendance report excludes records outside the selected calendar month'
 );
