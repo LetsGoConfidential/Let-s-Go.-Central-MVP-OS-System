@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { elapsedSeconds, formatElapsedSeconds } from "@/lib/attendance/time.mjs";
 
 export type AttendanceRosterRow = {
   id: string;
@@ -12,11 +13,6 @@ export type AttendanceRosterRow = {
   checkedOutAt: string | null;
   lateMinutes: number;
 };
-
-function duration(start: string, end: number | string) {
-  const seconds = Math.max(0, Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 1000));
-  return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}m`;
-}
 
 function time(value: string | null, timezone: string) {
   return value ? new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: timezone }).format(new Date(value)) : "—";
@@ -35,7 +31,7 @@ export function AttendanceRosterTable({ rows, timezone }: { rows: AttendanceRost
     <thead><tr><th>Employee</th><th>Department</th><th>Today’s shift</th><th>Check in</th><th>Check out</th><th>Hours today</th><th>Attendance</th></tr></thead>
     <tbody>{rows.map((row) => {
       const active = Boolean(row.checkedInAt && !row.checkedOutAt);
-      const hours = row.checkedInAt ? duration(row.checkedInAt, row.checkedOutAt ?? now) : "—";
+      const hours = row.checkedInAt ? formatElapsedSeconds(elapsedSeconds({ checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt }, now) ?? 0) : "—";
       const status = active ? "Working now" : row.checkedOutAt ? "Shift complete" : row.checkedInAt ? "Check-in recorded" : row.isScheduled ? "Awaiting check-in" : row.schedule === "Day off" ? "Day off" : "Unscheduled";
       const statusClass = active ? "active" : row.checkedOutAt ? "complete" : row.isScheduled && !row.checkedInAt ? "waiting" : "neutral";
       return <tr key={row.id}>

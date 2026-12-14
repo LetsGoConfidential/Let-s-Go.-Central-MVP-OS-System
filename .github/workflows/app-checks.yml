@@ -52,6 +52,9 @@ jobs:
       - name: Test Supabase Auth user lookup pagination
         run: pnpm test:auth-user-lookup
 
+      - name: Test attendance time summaries
+        run: pnpm test:attendance-time
+
       - name: Build production app
         run: pnpm build
 

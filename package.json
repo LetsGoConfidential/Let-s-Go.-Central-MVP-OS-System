@@ -11,6 +11,7 @@
     "test:bank-crypto": "node scripts/test-bank-details-crypto.mjs",
     "test:payroll-csv": "node --test scripts/test-payroll-csv.mjs",
     "test:auth-user-lookup": "node --test scripts/test-auth-user-lookup.mjs",
+    "test:attendance-time": "node --test scripts/test-attendance-time.mjs",
     "preflight": "node scripts/preflight.mjs",
     "db:push:remote": "node scripts/db-push-remote.mjs",
     "demo:seed": "node scripts/seed-demo-users.mjs",

@@ -3,7 +3,7 @@ import { ArrowRight, CalendarClock, CheckCircle2, Clock3, FileText, Gauge, Shiel
 import { createClient } from "@/lib/supabase/server";
 import { PeopleSubnav } from "./PeopleSubnav";
 import { recordAttendance } from "../attendance/actions";
-import { LiveHours } from "../attendance/live-hours";
+import { LiveHours, LiveHoursTotal } from "../attendance/live-hours";
 
 type OrganizationInfo = { name: string; timezone: string; slug: string; currency: string } | { name: string; timezone: string; slug: string; currency: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
@@ -48,11 +48,11 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const [myAttendanceResult, attendanceCountResult, activeMembersResult, teamAttendanceResult, teamShiftsResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
     supabase.from("attendance_days").select("id,work_date,checked_in_at,checked_out_at").eq("organization_id", orgId).eq("member_id", user.id).eq("work_date", today).maybeSingle(),
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
-    canManageAttendance ? supabase.from("org_members").select("user_id,department").eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ data: [] }),
-    canManageAttendance ? supabase.from("attendance_days").select("member_id,checked_in_at,checked_out_at,late_minutes").eq("organization_id", orgId).eq("work_date", today) : Promise.resolve({ data: [] }),
-    canManageAttendance ? supabase.from("employee_shift_schedules").select("member_id,weekday,is_working_day,starts_at,ends_at,effective_from").eq("organization_id", orgId).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }) : Promise.resolve({ data: [] }),
+    canManageAttendance ? supabase.from("org_members").select("user_id,department").eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ data: [], error: null }),
+    canManageAttendance ? supabase.from("attendance_days").select("member_id,checked_in_at,checked_out_at,late_minutes").eq("organization_id", orgId).eq("work_date", today) : Promise.resolve({ data: [], error: null }),
+    canManageAttendance ? supabase.from("employee_shift_schedules").select("member_id,weekday,is_working_day,starts_at,ends_at,effective_from").eq("organization_id", orgId).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }) : Promise.resolve({ data: [], error: null }),
     pendingLeaveQuery,
-    canManageLeave ? supabase.from("leave_requests").select("member_id").eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ data: [] }),
+    canManageLeave ? supabase.from("leave_requests").select("member_id").eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ data: [], error: null }),
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
     canManagePayroll ? supabase.from("payroll_runs").select("id,period_start,period_end,status,created_at").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("employee_shift_schedules").select("is_working_day,starts_at,ends_at,break_minutes").eq("organization_id", orgId).eq("member_id", user.id).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }).limit(1).maybeSingle(),
@@ -62,6 +62,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const attendanceCount = attendanceCountResult.count;
   const activeMembers = activeMembersResult.data ?? [];
   const teamAttendance = teamAttendanceResult.data ?? [];
+  const attendancePulseReady = !activeMembersResult.error && !teamAttendanceResult.error && !teamShiftsResult.error;
   type TeamShift = { member_id: string; weekday: number; is_working_day: boolean; starts_at: string | null; ends_at: string | null; effective_from: string };
   const latestShiftByMember = new Map<string, TeamShift>();
   for (const shift of (teamShiftsResult.data ?? []) as TeamShift[]) if (!latestShiftByMember.has(shift.member_id)) latestShiftByMember.set(shift.member_id, shift);
@@ -72,7 +73,8 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const checkedOutToday = activeTeamAttendance.filter((entry) => entry.checked_in_at && entry.checked_out_at).length;
   const lateToday = activeTeamAttendance.filter((entry) => Number(entry.late_minutes ?? 0) > 0).length;
   const onLeaveMembers = new Set((leaveTodayResult.data ?? []).map((entry) => entry.member_id));
-  const leaveTodayCount = canManageLeave ? onLeaveMembers.size : null;
+  const leaveTodayCount = canManageLeave && !leaveTodayResult.error ? onLeaveMembers.size : null;
+  const attendanceFollowUpReady = attendancePulseReady && (!canManageLeave || !leaveTodayResult.error);
   const scheduledNotStarted = activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day && !checkedInMembers.has(member.user_id) && !onLeaveMembers.has(member.user_id)).length;
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
@@ -131,11 +133,12 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
         {canManageAttendance && <section className="card people-attendance-pulse" aria-label="Today's team attendance pulse">
           <div className="people-section-heading"><div><h2>Today’s attendance pulse</h2><p>{dateLabel(today, timezone)} · live team coverage in {timezone}</p></div><a href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={14}/></a></div>
           <div className="people-pulse-grid">
-            <div><span>Scheduled today</span><b>{scheduledToday}</b><small>Active team shifts</small></div>
-            <div><span>Checked in</span><b>{checkedInMembers.size}</b><small>Started their workday</small></div>
-            <div><span>Not checked in</span><b className={scheduledNotStarted ? "people-pulse-alert" : ""}>{scheduledNotStarted}</b><small>Scheduled shift not started</small></div>
-            <div><span>Completed today</span><b>{checkedOutToday}</b><small>Checked in and out</small></div>
-            <div><span>Late arrivals</span><b className={lateToday ? "people-pulse-alert" : ""}>{lateToday}</b><small>Beyond the shift grace period</small></div>
+            <div><span>Scheduled today</span><b>{attendancePulseReady ? scheduledToday : "—"}</b><small>Active team shifts</small></div>
+            <div><span>Checked in</span><b>{attendancePulseReady ? checkedInMembers.size : "—"}</b><small>Started their workday</small></div>
+            <div><span>Not checked in</span><b className={attendanceFollowUpReady && scheduledNotStarted ? "people-pulse-alert" : ""}>{attendanceFollowUpReady ? scheduledNotStarted : "—"}</b><small>Scheduled shift not started</small></div>
+            <div><span>Completed today</span><b>{attendancePulseReady ? checkedOutToday : "—"}</b><small>Checked in and out</small></div>
+            <div><span>Late arrivals</span><b className={attendancePulseReady && lateToday ? "people-pulse-alert" : ""}>{attendancePulseReady ? lateToday : "—"}</b><small>Beyond the shift grace period</small></div>
+            <div><span>Team hours today</span><LiveHoursTotal rows={activeTeamAttendance.map((entry) => ({ checkedInAt: entry.checked_in_at, checkedOutAt: entry.checked_out_at }))} unavailable={!attendancePulseReady}/><small>Elapsed time across active employees</small></div>
           </div>
           <p className="data-note role-note">A missing check-in is a follow-up signal, not an absence decision. Approved leave and exceptions should be reviewed before taking action.</p>
         </section>}
