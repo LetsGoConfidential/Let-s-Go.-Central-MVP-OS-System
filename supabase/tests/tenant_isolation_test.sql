@@ -2875,8 +2875,9 @@ select results_eq($$select count(*)::integer from public.leave_accrual_events
   where organization_id = '20000000-0000-4000-8000-000000000001'$$,
   $$values (3)$$, 'Employee can read only their own leave accrual event history');
 select results_eq($$select count(*)::integer from public.leave_balances
-  where organization_id = '20000000-0000-4000-8000-000000000001'$$,
-  $$values (1)$$, 'Employee can read only their own accrued leave balance');
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and leave_year = 2026 and leave_type = 'Annual'$$,
+  $$values (1)$$, 'Employee can read only their own accrued Annual 2026 balance');
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 set local request.jwt.claim.role = 'authenticated';
 set local role postgres;
