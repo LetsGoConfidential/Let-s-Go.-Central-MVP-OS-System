@@ -4,7 +4,7 @@ import { Activity, BarChart3, Bot, CalendarClock, CircleAlert, FileText, ListTod
 import { createClient } from "@/lib/supabase/server";
 import { createWorkspace } from "./actions";
 
-type Membership = { organization_id: string; role: string; department: string | null; title: string | null; organizations: { name: string; slug: string } | { name: string; slug: string }[] | null };
+type Membership = { organization_id: string; role: string; department: string | null; title: string | null; organizations: { name: string; slug: string; timezone: string } | { name: string; slug: string; timezone: string }[] | null };
 
 function organizationName(membership: Membership) {
   const relation = membership.organizations;
@@ -23,7 +23,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
 
   const { data: membershipRows } = await supabase
     .from("org_members")
-    .select("organization_id, role, department, title, organizations(name, slug)")
+    .select("organization_id, role, department, title, organizations(name, slug, timezone)")
     .eq("user_id", user.id)
     .eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
@@ -97,6 +97,27 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
     supabase.rpc("receivables_aging", { target_org: orgId }),
   ]) : [{ data: null }, { data: null }, { data: null }];
 
+  const organizationRelation = activeMembership.organizations;
+  const organizationTimezone = (Array.isArray(organizationRelation) ? organizationRelation[0]?.timezone : organizationRelation?.timezone) ?? "UTC";
+  const organizationToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: organizationTimezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(requestNow);
+  const peopleDashboard = canSeeWorkspaceOverview && canManagePeople ? await Promise.all([
+    canManageAttendance
+      ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", organizationToday).not("checked_in_at", "is", null).is("checked_out_at", null)
+      : Promise.resolve({ count: null }),
+    canManageLeave
+      ? supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending")
+      : Promise.resolve({ count: null }),
+    canManagePayroll
+      ? supabase.from("payroll_runs").select("period_start,status").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]) : null;
+  const [clockedInToday, pendingLeaveRequests, latestPayrollRun] = peopleDashboard ?? [{ count: null }, { count: null }, { data: null }];
+
   const orgName = organizationName(activeMembership);
   const metrics = canSeeWorkspaceOverview ? [
     { label: "Active clients", value: clients?.count ?? 0, detail: "Current customer accounts", icon: Users },
@@ -132,6 +153,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
       <div id="main-content" tabIndex={-1} className="content-wrap">
         <section className="welcome-row"><div><div className="eyebrow">{dashboardLabel.toUpperCase()}</div><h1>{orgName}</h1><p>{welcome ? "Your workspace is ready. Start with your assigned tasks and the tools available to your role." : canSeeWorkspaceOverview ? departmentLabel ? `Your ${departmentLabel} home for assigned work, updates, and team metrics.` : "Here’s a live view of the work in your workspace." : selfOnly ? "Your daily workspace for assigned work, attendance, leave, and personal KPI updates." : canManagePeople ? "Your HR workspace for team attendance, time off, employee records, and payroll." : "Your workspace shows the tools and records available to your role."}</p></div></section>
         {metrics.length > 0 && <section className="metrics-grid" aria-label={canSeeWorkspaceOverview ? "Live workspace overview" : "My work summary"}>{metrics.map((metric) => <Metric key={metric.label} {...metric}/>)}</section>}
+        {peopleDashboard && <section className="card finance-list-card"><div className="leads-heading"><div><h2>People snapshot</h2><p>Organization-timezone attendance, leave, and payroll status at a glance.</p></div><a href={`/workspace/people?organization=${orgId}`}>Open Attendance &amp; Payroll →</a></div><div className="integration-grid">{canManageAttendance && <a className="card integration-card" href={`/workspace/attendance?organization=${orgId}`}><span className="metric-icon"><CalendarClock size={18}/></span><span><b>{clockedInToday.count ?? 0} currently checked in</b><small>Active check-ins for {organizationToday}</small></span><span>Attendance →</span></a>}{canManageLeave && <a className="card integration-card" href={`/workspace/leave?organization=${orgId}`}><span className="metric-icon"><FileText size={18}/></span><span><b>{pendingLeaveRequests.count ?? 0} leave requests to review</b><small>Pending requests across your organization</small></span><span>Leave →</span></a>}{canManagePayroll && <a className="card integration-card" href={`/workspace/people/payroll?organization=${orgId}`}><span className="metric-icon"><WalletCards size={18}/></span><span><b>{latestPayrollRun.data ? `${new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric", timeZone: organizationTimezone }).format(new Date(`${latestPayrollRun.data.period_start}T12:00:00Z`))} payroll · ${latestPayrollRun.data.status}` : "No payroll run yet"}</b><small>Private payroll amounts stay in the payroll section</small></span><span>Payroll →</span></a>}</div></section>}
         {selfOnly && <section className="card finance-list-card"><div className="leads-heading"><div><h2>My next tasks</h2><p>Only tasks assigned to your account appear here.</p></div><a href={`/workspace/tasks?organization=${orgId}`}>Open my tasks →</a></div>{myTasks?.data?.length ? <div className="activity-list">{myTasks.data.map((task) => <a className="attention-item" href={`/workspace/tasks/${task.id}?organization=${orgId}`} key={task.id}><div className="activity-copy"><b>{task.title}</b><small>{task.status.replaceAll("_", " ")} · {task.priority}{task.due_at ? ` · Due ${new Date(task.due_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : " · No deadline"}</small></div><span aria-hidden="true">→</span></a>)}</div> : <div className="empty-state"><b>No open work assigned</b><span>Your manager can assign a task when work is ready.</span></div>}</section>}
         {isSalesDepartment && <section className="card finance-list-card"><div className="leads-heading"><div><h2>My sales pipeline</h2><p>Owned leads only · your open opportunities and next follow-ups</p></div><a href={`/workspace/sales?organization=${orgId}`}>Open Sales &amp; CRM →</a></div><div className="sales-detail-metrics"><article className="metric card"><div className="metric-top"><span>My open leads</span><Activity size={16}/></div><div className="metric-value">{myOpenLeads?.count ?? 0}</div><div className="live-metric-detail">Owned opportunities not won or lost</div></article><article className="metric card"><div className="metric-top"><span>Follow-ups due</span><CalendarClock size={16}/></div><div className="metric-value">{myDueFollowups?.count ?? 0}</div><div className="live-metric-detail">Due now or overdue</div></article></div>{mySalesLeads?.data?.length ? <div className="activity-list">{mySalesLeads.data.map((lead) => <a className="attention-item" href={`/workspace/sales/${lead.id}?organization=${orgId}`} key={lead.id}><div className="activity-copy"><b>{lead.company_name}</b><small>{lead.stage.replaceAll("_", " ")} · {lead.next_action || "No next action"}{lead.next_action_at ? ` · ${new Date(lead.next_action_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</small></div><span className="live-metric-detail">{new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Number(lead.estimated_value ?? 0))}</span></a>)}</div> : <div className="empty-state"><b>No open leads assigned to you</b><span>Leads assigned to your account will appear here.</span></div>}</section>}
         {isCreativeDepartment && <section className="card finance-list-card"><div className="leads-heading"><div><h2>{creativeTeamLabels.includes("concept") || creativeTeamLabels.includes("strateg") ? "My concept queue" : creativeTeamLabels.includes("design") || creativeTeamLabels.includes("graphic") ? "My design queue" : "My production queue"}</h2><p>Content items you own · keep drafts, reviews, and publish dates moving</p></div><a href={`/workspace/content?organization=${orgId}`}>Open content calendar →</a></div><div className="sales-detail-metrics"><article className="metric card"><div className="metric-top"><span>Open content items</span><FileText size={16}/></div><div className="metric-value">{myOpenContent?.count ?? 0}</div><div className="live-metric-detail">Owned items not yet published</div></article><article className="metric card"><div className="metric-top"><span>Waiting for review</span><CalendarClock size={16}/></div><div className="metric-value">{myContentInReview?.count ?? 0}</div><div className="live-metric-detail">Owned items in the review stage</div></article></div>{myProductionItems?.data?.length ? <div className="activity-list">{myProductionItems.data.map((item) => <a className="attention-item" href={`/workspace/content/${item.id}?organization=${orgId}`} key={item.id}><div className="activity-copy"><b>{item.title}</b><small>{item.format}{item.channel ? ` · ${item.channel}` : ""} · {item.status.replaceAll("_", " ")}{item.scheduled_at ? ` · ${new Date(item.scheduled_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</small></div><span aria-hidden="true">→</span></a>)}</div> : <div className="empty-state"><b>Your department queue is clear</b><span>Content items you own will appear here until they are published.</span></div>}</section>}
