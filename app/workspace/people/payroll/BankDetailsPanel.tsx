@@ -46,6 +46,7 @@ export function BankDetailsPanel({
     {saved && <div className="success-banner" role="status">Bank details saved securely for {employeeName}.</div>}
     {errorMessage && <div className="auth-error" role="alert">{errorMessage}</div>}
     {!configured && <div className="data-note bank-key-note"><ShieldCheck size={16}/> Encryption key is missing in this app environment. Configure <code>EMPLOYEE_BANK_DETAILS_ENCRYPTION_KEY</code> before viewing or saving bank details.</div>}
+    {lastFour && !details && <div className="auth-error" role="status">A bank record exists, but this app could not decrypt it. Ask the deployment administrator to verify the encryption key before changing or replacing the record.</div>}
 
     {canManage && <form method="get" className="bank-employee-picker">
       <input type="hidden" name="organization" value={organizationId}/>
@@ -80,7 +81,7 @@ export function BankDetailsPanel({
         <button className="primary-button" type="submit">Save bank details</button>
       </form>
     </details>}
-    {!canManage && !details && <p className="empty-state bank-empty">No bank details have been shared with your account yet. Contact HR or the founder to add them.</p>}
+    {!canManage && !details && !lastFour && <p className="empty-state bank-empty">No bank details have been shared with your account yet. Contact HR or the founder to add them.</p>}
     <p className="bank-privacy-note"><ShieldCheck size={14}/> Only the selected employee and payroll-authorized roles can access this record.</p>
   </section>;
 }
