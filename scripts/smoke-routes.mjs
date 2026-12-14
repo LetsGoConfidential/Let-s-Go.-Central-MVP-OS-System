@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -132,7 +134,36 @@ async function checkFailedAuthExchange() {
   console.log("PASS /auth/callback handles an unavailable Auth service without a server error");
 }
 
+async function checkWorkspacePeopleNavigation() {
+  const root = join(process.cwd(), "app", "workspace");
+  const pageFiles = [];
+  async function collectPages(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const file = join(directory, entry.name);
+      if (entry.isDirectory()) await collectPages(file);
+      else if (entry.name === "page.tsx") pageFiles.push(file);
+    }
+  }
+
+  await collectPages(root);
+  let checked = 0;
+  for (const file of pageFiles) {
+    const source = await readFile(file, "utf8");
+    const navStart = source.indexOf('<nav aria-label="Main navigation"');
+    if (navStart < 0) continue;
+    const navEnd = source.indexOf("</nav>", navStart);
+    assert.notEqual(navEnd, -1, `${relative(root, file)} main navigation should close`);
+    const nav = source.slice(navStart, navEnd).replaceAll("&amp;", "&");
+    assert.ok(nav.includes("Attendance & Payroll"), `${relative(root, file)} should expose the Attendance & Payroll label`);
+    assert.ok(nav.includes("workspace/people") || nav.includes("${people}"), `${relative(root, file)} should link to the organization-scoped People hub`);
+    checked += 1;
+  }
+  assert.ok(checked > 0, "at least one workspace navigation should be checked");
+  console.log(`PASS Attendance & Payroll is reachable from all ${checked} workspace main navigations`);
+}
+
 try {
+  await checkWorkspacePeopleNavigation();
   await waitForServer();
 
   await checkLoginEntry();
