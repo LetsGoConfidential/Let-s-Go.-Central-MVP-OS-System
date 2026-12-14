@@ -79,6 +79,7 @@ export type Database = {
     Functions: {
       is_org_member: { Args: { target_org: string }; Returns: boolean };
       has_org_permission: { Args: { target_org: string; permission_key: string }; Returns: boolean };
+      attendance_month_summary: { Args: { target_org: string; target_month: string }; Returns: { member_id: string; days_present: number; completed_days: number; elapsed_seconds: number; late_days: number }[] };
       claim_task_assignment_emails: { Args: { batch_size?: number }; Returns: { id: string; organization_id: string; recipient_user_id: string; recipient_email: string; task_id: string; task_title: string; task_due_at: string | null; workspace_name: string; status: "queued" | "processing" | "sent" | "failed"; attempt_count: number; available_at: string; locked_at: string | null; sent_at: string | null; provider_message_id: string | null; error_code: string | null; created_at: string }[] };
       finish_task_assignment_email: { Args: { target_email: string; provider_success: boolean; provider_id?: string | null; failure_code?: string | null }; Returns: boolean };
       create_employee_document: { Args: { target_org: string; target_member: string; target_category: string; target_filename: string; target_mime: string; target_size: number; target_employee_visible: boolean }; Returns: string };

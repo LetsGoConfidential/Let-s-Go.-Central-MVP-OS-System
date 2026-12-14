@@ -1,6 +1,6 @@
 begin;
 
-select plan(496);
+select plan(506);
 
 select ok(not exists (
   select 1
@@ -29,6 +29,12 @@ select ok(not exists (
 
 select ok(not has_function_privilege('anon', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Anonymous users cannot invoke the auth profile trigger function');
+select ok(not (select prosecdef from pg_catalog.pg_proc where oid = 'public.attendance_month_summary(uuid,date)'::regprocedure),
+  'Monthly attendance aggregation runs with caller privileges so RLS remains active');
+select ok(not has_function_privilege('anon', 'public.attendance_month_summary(uuid,date)', 'EXECUTE'),
+  'Anonymous users cannot call monthly attendance aggregation');
+select ok(has_function_privilege('authenticated', 'public.attendance_month_summary(uuid,date)', 'EXECUTE'),
+  'Signed-in members can request monthly attendance visible under RLS');
 select ok(not has_function_privilege('authenticated', 'public.handle_new_auth_user()', 'EXECUTE'),
   'Signed-in users cannot invoke the auth profile trigger function');
 select ok(not has_function_privilege('anon', 'public.validate_content_owner_membership()', 'EXECUTE'),
@@ -1774,6 +1780,71 @@ select is(
   (select count(*)::integer from public.attendance_days where organization_id = '20000000-0000-4000-8000-000000000001'),
   2,
   'Organization owner can review team attendance'
+);
+
+-- Add one employee-only record after the team-wide baseline assertions above.
+set local role postgres;
+insert into public.attendance_days (organization_id, member_id, work_date, checked_in_at, checked_out_at)
+select '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005',
+  date_trunc('month', now() at time zone o.timezone)::date,
+  (date_trunc('month', now() at time zone o.timezone)::date + time '09:00') at time zone o.timezone,
+  ((date_trunc('month', now() at time zone o.timezone)::date + time '09:00') at time zone o.timezone) + interval '8 hours'
+from public.organizations o where o.id = '20000000-0000-4000-8000-000000000001';
+insert into public.attendance_days (organization_id, member_id, work_date, checked_in_at, checked_out_at)
+select '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005',
+  date_trunc('month', now() at time zone o.timezone)::date - 1,
+  ((date_trunc('month', now() at time zone o.timezone)::date - 1 + time '09:00') at time zone o.timezone),
+  ((date_trunc('month', now() at time zone o.timezone)::date - 1 + time '09:00') at time zone o.timezone) + interval '8 hours'
+from public.organizations o where o.id = '20000000-0000-4000-8000-000000000001';
+select set_config('test.attendance_month', (
+  select max(work_date)::text from public.attendance_days
+  where organization_id = '20000000-0000-4000-8000-000000000001'
+    and member_id = '10000000-0000-4000-8000-000000000005'
+), true);
+set local role authenticated;
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+select results_eq(
+  $$select member_id::text, days_present, completed_days from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date) order by member_id$$,
+  $$values ('10000000-0000-4000-8000-000000000002'::text, 1::bigint, 1::bigint), ('10000000-0000-4000-8000-000000000003'::text, 1::bigint, 1::bigint), ('10000000-0000-4000-8000-000000000005'::text, 1::bigint, 1::bigint)$$,
+  'Owner monthly attendance report includes each employee with records in the selected month'
+);
+select ok(
+  (select sum(elapsed_seconds) > 0 from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date)),
+  'Monthly attendance report calculates positive elapsed hours for completed shifts'
+);
+select is(
+  (select count(*)::integer from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date - interval '1 month')),
+  1,
+  'Monthly attendance report excludes records outside the selected calendar month'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select results_eq(
+  $$select member_id::text, days_present from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date) order by member_id$$,
+  $$values ('10000000-0000-4000-8000-000000000003'::text, 1::bigint)$$,
+  'Manager without HR attendance permission receives only their own monthly totals'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000005';
+select results_eq(
+  $$select member_id::text, days_present from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date) order by member_id$$,
+  $$values ('10000000-0000-4000-8000-000000000005'::text, 1::bigint)$$,
+  'Employee monthly attendance report is limited to their own records'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select is(
+  (select count(*)::integer from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date)),
+  3,
+  'HR-authorized member can review the organization monthly attendance totals'
+);
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select is(
+  (select count(*)::integer from public.attendance_month_summary('20000000-0000-4000-8000-000000000001', current_setting('test.attendance_month')::date)),
+  0,
+  'Different-tenant owner cannot retrieve monthly attendance records'
 );
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
