@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { encryptEmployeeBankDetails } from "@/lib/security/employee-bank-details";
 
 function payrollUrl(organizationId: string, result: string) {
   return `/workspace/people/payroll?organization=${encodeURIComponent(organizationId)}&${result}=1`;
@@ -109,6 +110,44 @@ export async function updatePayrollEntry(formData: FormData) {
   if (error) redirect(payrollRunUrl(organizationId, error.code === "42501" ? "forbidden" : "adjustment-failed", runId));
   revalidatePath("/workspace/people/payroll");
   redirect(payrollRunUrl(organizationId, "adjustment-saved", runId));
+}
+
+export async function saveEmployeeBankDetails(formData: FormData) {
+  const organizationId = String(formData.get("organization_id") ?? "");
+  const memberId = String(formData.get("member_id") ?? "");
+  const accountHolder = String(formData.get("account_holder") ?? "").trim();
+  const bankName = String(formData.get("bank_name") ?? "").trim();
+  const accountNumber = String(formData.get("account_number") ?? "").replace(/[\s-]/g, "");
+  const routingCode = String(formData.get("routing_code") ?? "").trim().toUpperCase();
+  const upiId = String(formData.get("upi_id") ?? "").trim();
+  const target = `/workspace/people/payroll?organization=${encodeURIComponent(organizationId)}&bank_member=${encodeURIComponent(memberId)}`;
+  if (!organizationId || !/^[0-9a-f-]{36}$/i.test(memberId) || accountHolder.length < 2 || accountHolder.length > 120
+    || bankName.length < 2 || bankName.length > 120 || !/^[A-Za-z0-9]{6,34}$/.test(accountNumber)
+    || !/^[A-Z0-9-]{3,24}$/.test(routingCode) || upiId.length > 120
+    || (upiId && !/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]{2,80}$/.test(upiId))) {
+    redirect(`${target}&bankError=invalid`);
+  }
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  let encrypted: ReturnType<typeof encryptEmployeeBankDetails>;
+  try {
+    encrypted = encryptEmployeeBankDetails({ accountHolder, bankName, accountNumber, routingCode, upiId }, organizationId, memberId);
+  } catch {
+    redirect(`${target}&bankError=encryption`);
+  }
+  const { error } = await supabase.rpc("save_employee_bank_details", {
+    target_org: organizationId,
+    target_member: memberId,
+    target_encrypted_payload: encrypted.encryptedPayload,
+    target_encryption_version: "v1",
+    target_account_last_four: encrypted.accountLastFour,
+  });
+  if (error) redirect(`${target}&bankError=${error.code === "42501" ? "forbidden" : "save"}`);
+  revalidatePath("/workspace/people/payroll");
+  revalidatePath("/workspace/people");
+  redirect(`${target}&bankSaved=1`);
 }
 
 export async function transitionPayrollRun(formData: FormData) {

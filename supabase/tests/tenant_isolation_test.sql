@@ -1,6 +1,6 @@
 begin;
 
-select plan(490);
+select plan(496);
 
 select ok(not exists (
   select 1
@@ -2080,6 +2080,30 @@ select results_eq(
 );
 select is((select changes ? 'monthly_base' from public.audit_logs where entity_type = 'compensation_proposals' and entity_id = current_setting('test.compensation_proposal') and action = 'approve'),
   false, 'Compensation proposal audit trail does not expose pay amounts');
+
+select ok(public.save_employee_bank_details(
+  '20000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  'v1', '6789'
+) is not null, 'Payroll-authorized owner can save encrypted employee bank details');
+select is((select changes ? 'encrypted_payload' or changes ? 'account_number' or changes::text like '%AAAAAAAAAAAAAAAA%' from public.audit_logs where entity_type = 'employee_bank_details' order by id desc limit 1),
+  false, 'Bank detail audit event excludes ciphertext and account numbers');
+
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+select is((select count(*)::integer from public.employee_bank_details where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = auth.uid()),
+  1, 'Employee can read their own encrypted bank detail record');
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000003';
+select is((select count(*)::integer from public.employee_bank_details where organization_id = '20000000-0000-4000-8000-000000000001' and member_id = '10000000-0000-4000-8000-000000000002'),
+  0, 'Manager without payroll permission cannot read a coworker bank detail record');
+select throws_ok(
+  $$select public.save_employee_bank_details('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002', 'v1.AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'v1', '6789')$$,
+  '42501', 'Payroll permission required to manage employee bank details',
+  'Manager without payroll permission cannot update bank details'
+);
+set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000004';
+select is((select count(*)::integer from public.employee_bank_details where organization_id = '20000000-0000-4000-8000-000000000001'),
+  0, 'A member of another tenant cannot read bank detail records');
 
 set local request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
 
