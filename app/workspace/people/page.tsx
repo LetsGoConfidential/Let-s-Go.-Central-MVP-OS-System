@@ -5,7 +5,7 @@ import { PeopleSubnav } from "./PeopleSubnav";
 import { recordAttendance } from "../attendance/actions";
 import { LiveHours } from "../attendance/live-hours";
 
-type OrganizationInfo = { name: string; timezone: string } | { name: string; timezone: string }[] | null;
+type OrganizationInfo = { name: string; timezone: string; slug: string } | { name: string; timezone: string; slug: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
 function organization(row: Membership) { return Array.isArray(row.organizations) ? row.organizations[0] : row.organizations; }
 function orgName(row: Membership) { return organization(row)?.name ?? "Agency workspace"; }
@@ -21,9 +21,11 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
+  const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone,slug)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = memberships.find((row) => row.organization_id === params.organization)
+    ?? memberships.find((row) => (Array.isArray(row.organizations) ? row.organizations[0] : row.organizations)?.slug === "lets-go-digitals")
+    ?? memberships[0];
   if (!membership) redirect("/workspace");
   const orgId = membership.organization_id;
   const timezone = organization(membership)?.timezone || "UTC";
