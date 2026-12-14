@@ -30,6 +30,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const orgId = membership.organization_id;
   const timezone = organization(membership)?.timezone || "UTC";
   const today = dayInTimezone(timezone);
+  const todayWeekday = new Date(`${today}T12:00:00Z`).getUTCDay();
   const [attendancePermission, leavePermission, payrollPermission, documentPermission] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.leave.manage" }),
@@ -42,13 +43,14 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const canManageDocuments = Boolean(documentPermission.data);
   let pendingLeaveQuery = supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending");
   if (!canManageLeave) pendingLeaveQuery = pendingLeaveQuery.eq("member_id", user.id);
-  const [myAttendanceResult, attendanceCountResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult] = await Promise.all([
+  const [myAttendanceResult, attendanceCountResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
     supabase.from("attendance_days").select("id,work_date,checked_in_at,checked_out_at").eq("organization_id", orgId).eq("member_id", user.id).eq("work_date", today).maybeSingle(),
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
     pendingLeaveQuery,
     canManageLeave ? supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ count: null, error: null }),
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
     canManagePayroll ? supabase.from("payroll_runs").select("id,period_start,period_end,status,created_at").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    supabase.from("employee_shift_schedules").select("is_working_day,starts_at,ends_at,break_minutes").eq("organization_id", orgId).eq("member_id", user.id).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const mine = myAttendanceResult.data;
   const pendingLeaves = pendingLeaveResult.count ?? 0;
@@ -56,6 +58,12 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const leaveTodayCount = leaveTodayResult.count;
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
+  const todayShift = shiftResult.data;
+  const shiftSummary = todayShift
+    ? todayShift.is_working_day
+      ? `${todayShift.starts_at?.slice(0, 5)}–${todayShift.ends_at?.slice(0, 5)} · ${todayShift.break_minutes} min break`
+      : "Day off"
+    : "No shift assigned yet";
   const cards = [
     { title: "Attendance", detail: canManageAttendance ? "Team check-ins, shift timing, correction requests and hours." : "Your daily check-in, shift details and attendance history.", href: `/workspace/attendance?organization=${orgId}`, icon: CalendarClock },
     { title: "Leave & time off", detail: canManageLeave ? "Approvals, balances, holiday calendar and leave policies." : "Request time off and follow your available balance and approvals.", href: `/workspace/leave?organization=${orgId}`, icon: FileText },
@@ -77,7 +85,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
         <PeopleSubnav organizationId={orgId} active="overview"/>
 
         <section className="people-checkin card" aria-label="Today’s attendance">
-          <div className="people-checkin-copy"><span className="people-checkin-icon"><Clock3 size={18}/></span><div><span className="people-overline">YOUR WORKDAY</span><h2>{mine?.checked_out_at ? "Workday complete" : mine?.checked_in_at ? "You’re checked in" : "Ready to start your day?"}</h2><p>{mine?.checked_in_at ? "Live time from your check-in. Your attendance stays in this organization’s timezone." : "Check in when your workday begins. You can check out from here or the Attendance tab."}</p></div></div>
+          <div className="people-checkin-copy"><span className="people-checkin-icon"><Clock3 size={18}/></span><div><span className="people-overline">YOUR WORKDAY</span><h2>{mine?.checked_out_at ? "Workday complete" : mine?.checked_in_at ? "You’re checked in" : "Ready to start your day?"}</h2><p>{mine?.checked_in_at ? "Live time from your check-in. Your attendance stays in this organization’s timezone." : "Check in when your workday begins. You can check out from here or the Attendance tab."}</p><p className="people-shift-note"><b>Today’s shift</b><span>{shiftSummary}</span></p></div></div>
           <div className="people-live-time">{mine?.checked_in_at ? <><LiveHours checkedInAt={mine.checked_in_at} checkedOutAt={mine.checked_out_at}/><small>{mine.checked_out_at ? "Recorded hours today" : "Live hours today"}</small></> : <><b>—</b><small>Not checked in</small></>}</div>
           <div className="people-checkin-action">{!mine?.checked_in_at ? <form action={recordAttendance}><input type="hidden" name="organization_id" value={orgId}/><input type="hidden" name="action_name" value="check_in"/><input type="hidden" name="return_to" value={returnTo}/><button className="primary-button" type="submit">Check in</button></form> : !mine.checked_out_at ? <form action={recordAttendance}><input type="hidden" name="organization_id" value={orgId}/><input type="hidden" name="action_name" value="check_out"/><input type="hidden" name="return_to" value={returnTo}/><button className="primary-button" type="submit">Check out</button></form> : <span className="people-done"><CheckCircle2 size={16}/> Day complete</span>}<a href={`/workspace/attendance?organization=${orgId}`}>View details</a></div>
         </section>
