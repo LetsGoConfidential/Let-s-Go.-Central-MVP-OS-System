@@ -18,6 +18,8 @@ Follow-up verification on 2026-12-14: commit `2825f8c` makes the workspace sideb
 
 Follow-up on 2026-12-14: application commit `359d4c1` adds a founder People snapshot with organization-local attendance, pending leave approvals, and latest payroll run state. Each card is shown only with its corresponding HR permission, and the overview does not expose salary figures. Lint, TypeScript, production build, and the full protected/public route smoke suite pass. GitHub [Application checks](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/49250039539) and [Database tests](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/49250039661) passed.
 
+Follow-up on 2026-12-14: commit `2728a2b` exposes Attendance & Payroll in all 30 workspace main navigations while preserving the selected organization. Commit `747d634` makes the application smoke suite assert those organization-scoped links. The route, lint, TypeScript, production build, and database workflow checks pass: [Application checks](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/49251969131), [Database tests](https://github.com/LetsGoConfidential/Let-s-Go.-Central-MVP-OS-System/actions/runs/49251969128).
+
 ## Open the visual review
 
 Open [`central-ui-ux-concept.html`](../outputs/central-ui-ux-concept.html) in a browser. Use the left navigation to move across the proposed screens. Open **Build status** to see what has been implemented, what is sample UI, and what still needs setup or development.
