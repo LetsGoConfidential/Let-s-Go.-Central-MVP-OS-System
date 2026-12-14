@@ -164,10 +164,14 @@ async function checkWorkspacePeopleNavigation() {
 
 async function checkDefaultPeopleTenant() {
   const source = await readFile(join(process.cwd(), "app", "workspace", "people", "page.tsx"), "utf8");
+  const workspace = await readFile(join(process.cwd(), "app", "workspace", "page.tsx"), "utf8");
   assert.ok(source.includes('row.organization_id === params.organization'), "People hub should preserve the explicitly selected organization");
   assert.ok(source.includes('?.slug === "lets-go-digitals"'), "People hub should default to the Let’s Go Digitals tenant when no organization is selected");
   assert.ok(source.indexOf('row.organization_id === params.organization') < source.indexOf('?.slug === "lets-go-digitals"'), "explicit organization selection must take priority over the default tenant");
-  console.log("PASS Attendance & Payroll defaults to Let’s Go Digitals without overriding an explicit organization");
+  assert.ok(workspace.includes('membership.organization_id === requestedOrg'), "Workspace home should preserve the explicitly selected organization");
+  assert.ok(workspace.includes('?.slug === "lets-go-digitals"'), "Workspace home should default to the Let’s Go Digitals tenant when no organization is selected");
+  assert.ok(workspace.indexOf('membership.organization_id === requestedOrg') < workspace.indexOf('?.slug === "lets-go-digitals"'), "explicit organization selection must take priority over the default tenant on Workspace");
+  console.log("PASS Workspace and Attendance & Payroll default to Let’s Go Digitals without overriding explicit tenant selection");
 }
 
 try {
