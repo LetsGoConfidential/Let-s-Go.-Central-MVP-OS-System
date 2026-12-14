@@ -2,9 +2,9 @@ type PeopleSection = "overview" | "attendance" | "leave" | "payroll" | "document
 
 const sections: { id: PeopleSection; label: string; route: string }[] = [
   { id: "overview", label: "Overview", route: "/workspace/people" },
-  { id: "attendance", label: "Attendance", route: "/workspace/attendance" },
+  { id: "attendance", label: "Attendance & shifts", route: "/workspace/attendance" },
   { id: "leave", label: "Leave & time off", route: "/workspace/leave" },
-  { id: "payroll", label: "Payroll & compensation", route: "/workspace/people/payroll" },
+  { id: "payroll", label: "Payroll, salary & bank", route: "/workspace/people/payroll" },
   { id: "documents", label: "HR documents", route: "/workspace/people/documents" },
 ];
 

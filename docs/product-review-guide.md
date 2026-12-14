@@ -6,11 +6,12 @@ Supabase is the product's only hosted data platform. Supabase Auth, PostgreSQL (
 
 The hosted project is `ACTIVE_HEALTHY`. Hosted and local migration ledgers contain 83 entries; after the roster-aware leave and bank-details filename alignments, versions and names match. Latest migration: `20261214111338_employee_bank_details`.
 
-### Current release audit — `main` at `b48822f`
+### Current release audit — `main` at `43c97ec`
 
-- GitHub Application checks `49273388614` and Database tests `49273388542` passed. The database suite completed 496 assertions against the full migration chain.
+- GitHub Application checks `49274666499` and Database tests `49274666533` passed. The database suite completed 496 assertions against the full migration chain.
 - Hosted `employee_bank_details` has RLS and one scoped read policy. Its save RPC requires `hr.payroll.manage`, has a pinned search path, is not executable by `anon`, and writes only non-secret audit metadata. Hosted verification confirmed its indexes and function grants.
 - The Payroll & compensation tab now includes an encrypted bank-details panel. Employees can view their own record; founder/HR roles with payroll permission can select and manage team records. AES-256-GCM encryption is performed server-side and binds ciphertext to the organization and employee. Payroll exports exclude bank details.
+- The People hub keeps Attendance & Payroll as one main workspace item. Its section tabs now call out **Attendance & shifts** and **Payroll, salary & bank**; the Payroll screen no longer repeats Attendance and Leave as unrelated sidebar entries.
 - Local lint, TypeScript, production build, bank-crypto round-trip/tenant-binding, and unauthenticated route checks passed. `/login` and `/register` return successfully; protected People, Attendance, Leave, and Payroll routes redirect signed-out visitors to login. An authenticated browser session and invitation-email flow still need live walkthroughs.
 - An encryption key exists only in this ignored local `.env.local`. Production needs its own securely stored `EMPLOYEE_BANK_DETAILS_ENCRYPTION_KEY`; the local key must not be reused for production. Keep a secure backup because losing the key makes encrypted records unreadable.
 - Supabase security checks still report leaked-password protection disabled and 79 authenticated-callable `SECURITY DEFINER` functions. The new bank RPC has an explicit payroll-permission guard; the broader warnings need function-by-function review. Performance and health warning checks returned no issues.

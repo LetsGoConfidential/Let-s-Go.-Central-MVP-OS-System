@@ -107,9 +107,6 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         <a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}>My tasks</a>
         <a className="nav-link" href={`/workspace/team?organization=${orgId}`}>Team & KPIs</a>
         <a className="nav-link active" href={`/workspace/people?organization=${orgId}`}>Attendance & Payroll</a>
-        <a className="nav-link" href={`/workspace/attendance?organization=${orgId}`}>Attendance</a>
-        <a className="nav-link" href={`/workspace/leave?organization=${orgId}`}>Leave & time off</a>
-        <a className="nav-link active" href={`/workspace/people/payroll?organization=${orgId}`}>Payroll & compensation</a>
       </nav>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div>
     </aside>

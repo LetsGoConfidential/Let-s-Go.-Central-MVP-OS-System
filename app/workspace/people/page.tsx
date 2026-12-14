@@ -65,10 +65,10 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
       : "Day off"
     : "No shift assigned yet";
   const cards = [
-    { title: "Attendance", detail: canManageAttendance ? "Team check-ins, shift timing, correction requests and hours." : "Your daily check-in, shift details and attendance history.", href: `/workspace/attendance?organization=${orgId}`, icon: CalendarClock },
+    { title: "Attendance & shifts", detail: canManageAttendance ? "Team check-ins, shift timing, correction requests and hours." : "Your daily check-in, shift details and attendance history.", href: `/workspace/attendance?organization=${orgId}`, icon: CalendarClock },
     { title: "Leave & time off", detail: canManageLeave ? "Approvals, balances, holiday calendar and leave policies." : "Request time off and follow your available balance and approvals.", href: `/workspace/leave?organization=${orgId}`, icon: FileText },
     { title: "HR documents", detail: canManageDocuments ? "Private employee files, contracts and shared documents." : "Documents that HR has shared with your account.", href: `/workspace/people/documents?organization=${orgId}`, icon: ShieldCheck },
-    { title: "Payroll & compensation", detail: canManagePayroll ? "Monthly payroll runs, salary history and reviewed changes." : "Your published pay statements and compensation history.", href: `/workspace/people/payroll?organization=${orgId}`, icon: WalletCards },
+    { title: "Payroll, salary & bank", detail: canManagePayroll ? "Monthly payroll runs, salary history and protected bank details." : "Your published pay statements and compensation history.", href: `/workspace/people/payroll?organization=${orgId}`, icon: WalletCards },
   ];
   const attention = [
     canManageLeave && (pendingLeaves > 0 ? { label: `${pendingLeaves} leave request${pendingLeaves === 1 ? "" : "s"} need review`, href: `/workspace/leave?organization=${orgId}`, kind: "Review queue" } : null),
