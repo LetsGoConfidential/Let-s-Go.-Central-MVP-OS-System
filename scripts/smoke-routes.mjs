@@ -155,7 +155,7 @@ async function checkWorkspacePeopleNavigation() {
     assert.notEqual(navEnd, -1, `${relative(root, file)} main navigation should close`);
     const nav = source.slice(navStart, navEnd).replaceAll("&amp;", "&");
     assert.ok(nav.includes("Attendance & Payroll"), `${relative(root, file)} should expose the Attendance & Payroll label`);
-    assert.ok(nav.includes("workspace/people") || nav.includes("${people}"), `${relative(root, file)} should link to the organization-scoped People hub`);
+    assert.ok(nav.includes("workspace/people?organization=") || nav.includes("${people}"), `${relative(root, file)} should link to the organization-scoped People hub`);
     checked += 1;
   }
   assert.ok(checked > 0, "at least one workspace navigation should be checked");
