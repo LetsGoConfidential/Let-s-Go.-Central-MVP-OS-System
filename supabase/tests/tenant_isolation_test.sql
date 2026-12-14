@@ -44,13 +44,16 @@ select ok(not exists (
   group by tablename, cmd having count(*) > 1
 ), 'Workspace reads and writes have one permissive policy per command');
 select ok((
-  select count(*) = 2
-    and count(*) filter (where policyname = 'org_members_update_own_task_email_preference') = 1
-    and count(*) filter (where policyname = 'org_members_write_update') = 1
+  select count(*) = 1
+    and bool_or(policyname = 'org_members_write_update')
+    and bool_or(position('has_org_permission' in qual) > 0)
+    and bool_or(position('auth.uid' in qual) > 0)
+    and bool_or(position('has_org_permission' in with_check) > 0)
+    and bool_or(position('auth.uid' in with_check) > 0)
   from pg_catalog.pg_policies
   where schemaname = 'public' and tablename = 'org_members' and cmd = 'UPDATE'
     and 'authenticated' = any(roles) and permissive = 'PERMISSIVE'
-), 'Membership updates are limited to management and the guarded self-service email preference policy');
+), 'Membership updates use one policy for management and guarded self-service preferences');
 select ok(position('has_org_permission' in pg_get_functiondef('public.run_task_automation(uuid,uuid,text)'::regprocedure)) > 0,
   'Manual automation runs enforce workspace permission in the exposed RPC');
 select ok(position('has_org_permission' in pg_get_functiondef('public.retry_automation_run(uuid,uuid,text)'::regprocedure)) > 0,
