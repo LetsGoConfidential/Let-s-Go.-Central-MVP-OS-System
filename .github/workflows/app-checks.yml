@@ -49,6 +49,9 @@ jobs:
       - name: Test payroll CSV access and formatting
         run: pnpm test:payroll-csv
 
+      - name: Test Supabase Auth user lookup pagination
+        run: pnpm test:auth-user-lookup
+
       - name: Build production app
         run: pnpm build
 
