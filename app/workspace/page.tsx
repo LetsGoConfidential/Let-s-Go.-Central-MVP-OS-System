@@ -107,7 +107,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
 
   return <main className="app-shell">
     <aside className="sidebar">
-      <Link className="brand" href="/"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></Link>
+      <Link className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></Link>
       {memberships.length > 1 ? <form action="/workspace" className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName}</b><small>{activeMembership.role}</small></span><select className="org-picker" aria-label="Switch workspace" name="organization" defaultValue={orgId}>{memberships.map((membership) => <option value={membership.organization_id} key={membership.organization_id}>{organizationName(membership)}</option>)}</select><button className="org-switch-button" aria-label="Open selected workspace">↗</button></form> : <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName}</b><small>{activeMembership.role}</small></span></div>}
       <div className="nav-caption">WORKSPACE</div>
       <nav aria-label="Main navigation">

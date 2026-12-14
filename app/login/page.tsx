@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { createClient } from "@/lib/supabase/server";
 import styles from "./login.module.css";
 import { requestPasswordReset, signIn } from "./actions";
 
@@ -7,6 +9,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { error, reset, next } = await searchParams;
   const nextPath = next && /^\/workspace(?:\/|$)/.test(next) && !next.includes("\\") ? next : "/workspace";
   const supabaseConfigured = isSupabaseConfigured();
+  if (supabaseConfigured) {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) redirect(nextPath);
+  }
   const errorMessage = error === "missing-fields" ? "Enter a valid work email and password."
     : error === "auth-callback" ? "That sign-in link is invalid or expired. Request a fresh email and try again."
       : error === "configuration" ? "Sign-in is unavailable because Supabase is not configured for this app yet."
