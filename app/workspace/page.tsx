@@ -119,7 +119,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
         {canWrite && <><a className="nav-link" href={`/workspace/clients?organization=${orgId}`}><Users size={17}/><span>Clients</span></a><a className="nav-link" href={`/workspace/projects?organization=${orgId}`}><FileText size={17}/><span>Projects</span></a></>}
         {(canWrite || isCreativeDepartment) && <a className="nav-link" href={`/workspace/content?organization=${orgId}`}><CalendarClock size={17}/><span>{canWrite ? "Content" : "My content queue"}</span></a>}
         {(canWrite || selfOnly) && <a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}><ListTodo size={17}/><span>{selfOnly ? "My tasks" : "Tasks"}</span></a>}
-        <a className="nav-link" href={`/workspace/people?organization=${orgId}`}><Users size={17}/><span>{canManagePeople ? "Attendance & Payroll · HR" : "Attendance & Payroll"}</span></a>
+        <a className="nav-link" href={`/workspace/people?organization=${orgId}`}><Users size={17}/><span>Attendance &amp; Payroll</span></a>
         {(canWrite || canManageTeam) && <a className="nav-link" href={`/workspace/team?organization=${orgId}`}><Users size={17}/><span>Team &amp; KPIs</span></a>}
         {canManageFinance && <a className="nav-link" href={`/workspace/finance?organization=${orgId}`}><WalletCards size={17}/><span>Finance</span></a>}
         {canReadAudit && <a className="nav-link" href={`/workspace/audit?organization=${orgId}`}><Activity size={17}/><span>Audit history</span></a>}
