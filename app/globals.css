@@ -121,3 +121,6 @@
 .documents-hub-card>.metric-icon{grid-row:1 / span 2}
 .documents-hub-card>.stage-pill{grid-column:2;justify-self:start;max-width:100%;white-space:normal;line-height:1.35}
 @media(max-width:620px){.documents-hub-section{margin:15px 0 18px}.documents-hub-section .integration-grid{grid-template-columns:1fr}}
+
+/* Keep every workspace destination reachable on shorter screens; the fixed sidebar can scroll independently. */
+.sidebar{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbd4e0 transparent}.register-link{font-size:10px;font-weight:600;color:#526176;text-decoration:none;border:1px solid #e4e9f0;border-radius:6px;padding:8px 10px;white-space:nowrap}
