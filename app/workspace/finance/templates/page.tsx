@@ -52,7 +52,7 @@ export default async function FinanceTemplatesPage({ searchParams }: {
       <Link className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></Link>
       <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{organization?.name ?? "Agency workspace"}</b><small>{membership.role}</small></span></div>
       <div className="nav-caption">WORKSPACE</div>
-      <nav aria-label="Main navigation"><Link className="nav-link" href={`/workspace?organization=${organizationId}`}><span>Overview</span></Link><Link className="nav-link active" href={`/workspace/finance?organization=${organizationId}`}><span>Invoices & billing</span></Link></nav>
+      <nav aria-label="Main navigation"><Link className="nav-link" href={`/workspace?organization=${organizationId}`}><span>Overview</span></Link><Link className="nav-link active" href={`/workspace/finance?organization=${organizationId}`}><span>Invoices & billing</span></Link><a className="nav-link" title="Attendance & Payroll" aria-label="Attendance & Payroll" href={`/workspace/people?organization=${membership.organization_id}`}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Attendance &amp; Payroll</span></a></nav>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div></div></div>
     </aside>
     <section className="main-area">
