@@ -4,6 +4,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { findAuthUserByEmail } from "@/lib/supabase/auth-user-lookup.mjs";
 import { isOneOf } from "@/lib/validation";
 
 function teamUrl(organizationId: string, result: string) {
@@ -48,9 +49,11 @@ export async function inviteTeamMember(formData: FormData) {
   const { data: pending } = await supabase.from("org_invitations").select("id").eq("organization_id", organizationId).eq("email", email).eq("status", "pending").maybeSingle();
   if (pending) redirect(teamUrl(organizationId, "duplicate"));
 
-  const { data: userPage, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const { user: existingUser, error: listError } = await findAuthUserByEmail(
+    (pagination) => admin.auth.admin.listUsers(pagination),
+    email,
+  );
   if (listError) redirect(teamUrl(organizationId, "invite-failed"));
-  const existingUser = userPage.users.find((candidate) => candidate.email?.toLowerCase() === email);
   if (existingUser) {
     const { data: existingMembership } = await supabase.from("org_members").select("status").eq("organization_id", organizationId).eq("user_id", existingUser.id).maybeSingle();
     if (existingMembership) redirect(teamUrl(organizationId, "duplicate"));
