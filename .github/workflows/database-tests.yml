@@ -43,6 +43,13 @@ jobs:
             if [ -z "$diagnostics" ]; then
               diagnostics=$(tail -n 20 "$RUNNER_TEMP/database-tests.log")
             fi
+            {
+              echo "### pgTAP failure details"
+              echo
+              echo '```text'
+              printf '%s\n' "$diagnostics"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
             while IFS= read -r line; do
               line=${line//'%'/'%25'}
               line=${line//$'\r'/'%0D'}
