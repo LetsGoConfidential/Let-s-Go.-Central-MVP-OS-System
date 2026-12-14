@@ -11,7 +11,12 @@ function attendanceUrl(org: string, key: string, value = "1") {
 export async function recordAttendance(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const actionName = String(formData.get("action_name") ?? "");
-  const url = `/workspace/attendance?organization=${encodeURIComponent(organizationId)}`;
+  const encodedOrganization = encodeURIComponent(organizationId);
+  const attendanceUrl = `/workspace/attendance?organization=${encodedOrganization}`;
+  const requestedReturn = String(formData.get("return_to") ?? "");
+  const peopleUrl = `/workspace/people?organization=${encodedOrganization}`;
+  const returnUrl = requestedReturn === peopleUrl ? peopleUrl : attendanceUrl;
+  const url = returnUrl;
   if (!organizationId || !["check_in", "check_out"].includes(actionName)) redirect(`${url}&error=invalid`);
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -19,6 +24,7 @@ export async function recordAttendance(formData: FormData) {
   const { error } = await supabase.rpc("record_attendance", { target_org: organizationId, action_name: actionName });
   if (error) redirect(`${url}&error=attendance`);
   revalidatePath("/workspace/attendance");
+  revalidatePath("/workspace/people");
   redirect(`${url}&recorded=${actionName}`);
 }
 
