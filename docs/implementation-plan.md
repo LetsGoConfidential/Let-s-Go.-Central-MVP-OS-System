@@ -76,7 +76,7 @@ The dated verification history below is retained as a chronological record; the 
 - [x] Basic team workload view from live assigned open, overdue, and completed task counts.
 - [x] Team detail page with assigned work counts and a private, audited monthly performance check-in.
 - [x] Employee KPI goal table and scorecard for completed tasks, on-time delivery, and owned won leads; employee self-read, manager edit, tenant isolation, audit logging, and organization-timezone periods are implemented.
-- [x] Tenant-scoped department assignment for employee records is implemented and shown in team workload and member detail. Department-filtered KPI targets and custom metrics remain in the [People operations and connected-workspace roadmap](people-operations-roadmap.md).
+- [x] Department and job-title-matched KPI templates, organization-managed custom department KPI definitions, per-employee goals, evidence-bearing updates, and department/period-filtered KPI report plus CSV export are implemented. Custom goals remain human-reviewed and never trigger compensation changes automatically.
 - [x] Replace authenticated dashboard fixture values with server-side tenant-scoped counts, monthly finance totals, receivables aging, and six-month cash-flow trends.
 - [x] Add a permission-gated founder People snapshot for organization-timezone active attendance, pending leave approvals, and latest payroll run state; omit salary amounts from overview cards.
 - [x] Add scoped reports for current sales outcomes and client health, trailing-period task timeliness, and exact assigned team workload; label snapshots and measurement limits clearly.
