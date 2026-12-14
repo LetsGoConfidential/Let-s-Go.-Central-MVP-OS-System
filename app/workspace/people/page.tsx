@@ -45,12 +45,14 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const canManageKpis = Boolean(kpiPermission.data);
   let pendingLeaveQuery = supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending");
   if (!canManageLeave) pendingLeaveQuery = pendingLeaveQuery.eq("member_id", user.id);
-  const [myAttendanceResult, attendanceCountResult, headcountResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
+  const [myAttendanceResult, attendanceCountResult, activeMembersResult, teamAttendanceResult, teamShiftsResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
     supabase.from("attendance_days").select("id,work_date,checked_in_at,checked_out_at").eq("organization_id", orgId).eq("member_id", user.id).eq("work_date", today).maybeSingle(),
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
-    canManageAttendance ? supabase.from("org_members").select("user_id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ count: null, error: null }),
+    canManageAttendance ? supabase.from("org_members").select("user_id,department").eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ data: [] }),
+    canManageAttendance ? supabase.from("attendance_days").select("member_id,checked_in_at,checked_out_at,late_minutes").eq("organization_id", orgId).eq("work_date", today) : Promise.resolve({ data: [] }),
+    canManageAttendance ? supabase.from("employee_shift_schedules").select("member_id,weekday,is_working_day,starts_at,ends_at,effective_from").eq("organization_id", orgId).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }) : Promise.resolve({ data: [] }),
     pendingLeaveQuery,
-    canManageLeave ? supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ count: null, error: null }),
+    canManageLeave ? supabase.from("leave_requests").select("member_id").eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ data: [] }),
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
     canManagePayroll ? supabase.from("payroll_runs").select("id,period_start,period_end,status,created_at").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("employee_shift_schedules").select("is_working_day,starts_at,ends_at,break_minutes").eq("organization_id", orgId).eq("member_id", user.id).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }).limit(1).maybeSingle(),
@@ -58,7 +60,20 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const mine = myAttendanceResult.data;
   const pendingLeaves = pendingLeaveResult.count ?? 0;
   const attendanceCount = attendanceCountResult.count;
-  const leaveTodayCount = leaveTodayResult.count;
+  const activeMembers = activeMembersResult.data ?? [];
+  const teamAttendance = teamAttendanceResult.data ?? [];
+  type TeamShift = { member_id: string; weekday: number; is_working_day: boolean; starts_at: string | null; ends_at: string | null; effective_from: string };
+  const latestShiftByMember = new Map<string, TeamShift>();
+  for (const shift of (teamShiftsResult.data ?? []) as TeamShift[]) if (!latestShiftByMember.has(shift.member_id)) latestShiftByMember.set(shift.member_id, shift);
+  const scheduledToday = activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day).length;
+  const activeMemberIds = new Set(activeMembers.map((member) => member.user_id));
+  const activeTeamAttendance = teamAttendance.filter((entry) => activeMemberIds.has(entry.member_id));
+  const checkedInMembers = new Set(activeTeamAttendance.filter((entry) => entry.checked_in_at).map((entry) => entry.member_id));
+  const checkedOutToday = activeTeamAttendance.filter((entry) => entry.checked_in_at && entry.checked_out_at).length;
+  const lateToday = activeTeamAttendance.filter((entry) => Number(entry.late_minutes ?? 0) > 0).length;
+  const onLeaveMembers = new Set((leaveTodayResult.data ?? []).map((entry) => entry.member_id));
+  const leaveTodayCount = canManageLeave ? onLeaveMembers.size : null;
+  const scheduledNotStarted = activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day && !checkedInMembers.has(member.user_id) && !onLeaveMembers.has(member.user_id)).length;
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
   const [{ data: latestPayrollEntries }] = await Promise.all([
@@ -108,10 +123,22 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
           <article className="metric card"><div className="metric-top"><span>{canManageAttendance ? "Currently checked in" : "Today’s attendance"}</span><span className="metric-icon"><CalendarClock size={16}/></span></div><div className="metric-value">{canManageAttendance ? attendanceCount ?? "—" : mine?.checked_in_at ? "Checked in" : "Not started"}</div><div className="live-metric-detail">{canManageAttendance ? "Active workday check-ins right now" : mine?.checked_in_at ? "Your workday is on record" : "Your check-in is ready above"}</div></article>
           <article className="metric card"><div className="metric-top"><span>{canManageLeave ? "On approved leave" : "My pending requests"}</span><span className="metric-icon"><FileText size={16}/></span></div><div className="metric-value">{canManageLeave ? leaveTodayCount ?? "—" : pendingLeaves}</div><div className="live-metric-detail">{canManageLeave ? "Employees with approved leave today" : "Your requests awaiting a decision"}</div></article>
           {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Corrections to review</span><span className="metric-icon"><Gauge size={16}/></span></div><div className="metric-value">{correctionsCount ?? "—"}</div><div className="live-metric-detail">Employee-submitted time corrections</div></article>}
-          {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Active team members</span><span className="metric-icon"><ShieldCheck size={16}/></span></div><div className="metric-value">{headcountResult.count ?? "—"}</div><div className="live-metric-detail">People in this organization, excluding client accounts</div></article>}
+          {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Active team members</span><span className="metric-icon"><ShieldCheck size={16}/></span></div><div className="metric-value">{activeMembers.length}</div><div className="live-metric-detail">People in this organization, excluding client accounts</div></article>}
           {canManagePayroll && <article className="metric card"><div className="metric-top"><span>Latest payroll run</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value people-status-value">{latestPayroll?.status ?? "Not started"}</div><div className="live-metric-detail">{latestPayroll ? `Period begins ${latestPayroll.period_start}` : "Start a monthly run in Payroll"}</div></article>}
           {canManagePayroll && latestPayroll && <article className="metric card"><div className="metric-top"><span>Latest run net total</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value">{money(latestPayrollTotal)}</div><div className="live-metric-detail">{(latestPayrollEntries ?? []).length} employee entries · {latestPayroll.status} snapshot</div></article>}
         </section>
+
+        {canManageAttendance && <section className="card people-attendance-pulse" aria-label="Today's team attendance pulse">
+          <div className="people-section-heading"><div><h2>Today’s attendance pulse</h2><p>{dateLabel(today, timezone)} · live team coverage in {timezone}</p></div><a href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={14}/></a></div>
+          <div className="people-pulse-grid">
+            <div><span>Scheduled today</span><b>{scheduledToday}</b><small>Active team shifts</small></div>
+            <div><span>Checked in</span><b>{checkedInMembers.size}</b><small>Started their workday</small></div>
+            <div><span>Not checked in</span><b className={scheduledNotStarted ? "people-pulse-alert" : ""}>{scheduledNotStarted}</b><small>Scheduled shift not started</small></div>
+            <div><span>Completed today</span><b>{checkedOutToday}</b><small>Checked in and out</small></div>
+            <div><span>Late arrivals</span><b className={lateToday ? "people-pulse-alert" : ""}>{lateToday}</b><small>Beyond the shift grace period</small></div>
+          </div>
+          <p className="data-note role-note">A missing check-in is a follow-up signal, not an absence decision. Approved leave and exceptions should be reviewed before taking action.</p>
+        </section>}
 
         <div className="people-dashboard-grid">
           <section className="card people-module-card"><div className="people-section-heading"><div><h2>People workspace</h2><p>Choose a workspace to continue.</p></div></div><div className="people-module-grid">{cards.map(({ title, detail, href, icon: Icon }) => <a className="people-module-link" href={href} key={title}><span className="metric-icon"><Icon size={17}/></span><span className="people-module-copy"><b>{title}</b><small>{detail}</small></span><ArrowRight size={15}/></a>)}</div></section>
