@@ -54,9 +54,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
   if (!membership) redirect("/workspace");
   const orgId = membership.organization_id;
-  const [{ data: canManage }, { data: canReviewAttendance }, { data: rawCompensation }, { data: memberRows }, { data: rawRuns }, { data: rawProposals }] = await Promise.all([
+  const [{ data: canManage }, { data: canReviewAttendance }, { data: canManageKpis }, { data: rawCompensation }, { data: memberRows }, { data: rawRuns }, { data: rawProposals }] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.payroll.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
+    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "team.performance.manage" }),
     supabase.from("employee_compensation").select("id,member_id,effective_from,effective_to,monthly_base,monthly_allowance,monthly_bonus_target,currency,change_reason,created_at").eq("organization_id", orgId).order("effective_from", { ascending: false }),
     supabase.from("org_members").select("user_id,department,role").eq("organization_id", orgId).eq("status", "active").neq("role", "client").order("created_at"),
     supabase.from("payroll_runs").select("id,organization_id,period_start,period_end,status,created_at").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(24),
@@ -111,7 +112,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       <nav aria-label="Main navigation">
         <a className="nav-link" href={`/workspace?organization=${orgId}`}>Overview</a>
         <a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}>My tasks</a>
-        <a className="nav-link" href={`/workspace/team?organization=${orgId}`}>Team & KPIs</a>
+        <a className="nav-link" href={`/workspace/team?organization=${orgId}`}>{canManageKpis ? "Team & KPIs" : "My KPIs"}</a>
         <a className="nav-link active" href={`/workspace/people?organization=${orgId}`}>Attendance & Payroll</a>
       </nav>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div>

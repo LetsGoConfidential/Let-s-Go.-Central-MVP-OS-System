@@ -183,10 +183,17 @@ async function checkRoleAwareKpiAccess() {
   const team = await readFile(join(process.cwd(), "app", "workspace", "team", "page.tsx"), "utf8");
   const member = await readFile(join(process.cwd(), "app", "workspace", "team", "[memberId]", "page.tsx"), "utf8");
   const people = await readFile(join(process.cwd(), "app", "workspace", "people", "page.tsx"), "utf8");
+  const roleAwarePeoplePages = await Promise.all([
+    join(process.cwd(), "app", "workspace", "attendance", "page.tsx"),
+    join(process.cwd(), "app", "workspace", "leave", "page.tsx"),
+    join(process.cwd(), "app", "workspace", "people", "documents", "page.tsx"),
+    join(process.cwd(), "app", "workspace", "people", "payroll", "page.tsx"),
+  ].map((file) => readFile(file, "utf8")));
   assert.ok(workspace.includes('(canWrite || canManageTeam || selfOnly)'), "employee overview should expose its own KPI destination");
   assert.ok(team.includes('if (!canManageKpis) redirect(`/workspace/team/${user.id}?organization='), "team directory should redirect non-managers to their own scorecard");
   assert.ok(member.includes('if (!canManage && memberId !== user.id) redirect(`/workspace/team/${user.id}?organization='), "non-managers should not open another member scorecard");
   assert.ok(people.includes('canManageKpis ? `/workspace/team?organization=${orgId}` : `/workspace/team/${user.id}?organization=${orgId}`'), "people hub should direct managers to team KPIs and employees to their own scorecard");
+  for (const source of roleAwarePeoplePages) assert.ok(source.includes('canManageKpis ? "Team & KPIs" : "My KPIs"'), "attendance, leave, documents, and payroll navigation should use the role-specific KPI label");
   console.log("PASS employee KPI navigation stays self-scoped while managers retain the team dashboard");
 }
 
