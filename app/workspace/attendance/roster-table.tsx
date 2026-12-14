@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { elapsedSeconds, formatElapsedSeconds } from "@/lib/attendance/time.mjs";
+import { attendanceRosterStatus } from "@/lib/attendance/roster-status.mjs";
 
 export type AttendanceRosterRow = {
   id: string;
@@ -9,6 +10,7 @@ export type AttendanceRosterRow = {
   department: string;
   schedule: string;
   isScheduled: boolean;
+  isHoliday: boolean;
   checkedInAt: string | null;
   checkedOutAt: string | null;
   lateMinutes: number;
@@ -32,7 +34,7 @@ export function AttendanceRosterTable({ rows, timezone }: { rows: AttendanceRost
     <tbody>{rows.map((row) => {
       const active = Boolean(row.checkedInAt && !row.checkedOutAt);
       const hours = row.checkedInAt ? formatElapsedSeconds(elapsedSeconds({ checkedInAt: row.checkedInAt, checkedOutAt: row.checkedOutAt }, now) ?? 0) : "—";
-      const status = active ? "Working now" : row.checkedOutAt ? "Shift complete" : row.checkedInAt ? "Check-in recorded" : row.isScheduled ? "Awaiting check-in" : row.schedule === "Day off" ? "Day off" : "Unscheduled";
+      const status = attendanceRosterStatus({ active, checkedOutAt: row.checkedOutAt, checkedInAt: row.checkedInAt, isHoliday: row.isHoliday, isScheduled: row.isScheduled, schedule: row.schedule });
       const statusClass = active ? "active" : row.checkedOutAt ? "complete" : row.isScheduled && !row.checkedInAt ? "waiting" : "neutral";
       return <tr key={row.id}>
         <td><b>{row.employee}</b></td><td>{row.department}</td><td>{row.schedule}</td>

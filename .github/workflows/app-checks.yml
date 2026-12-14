@@ -55,6 +55,9 @@ jobs:
       - name: Test attendance time summaries
         run: pnpm test:attendance-time
 
+      - name: Test holiday-aware attendance roster statuses
+        run: pnpm test:attendance-roster
+
       - name: Build production app
         run: pnpm build
 

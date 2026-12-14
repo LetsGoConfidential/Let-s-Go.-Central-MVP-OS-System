@@ -45,7 +45,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const canManageKpis = Boolean(kpiPermission.data);
   let pendingLeaveQuery = supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending");
   if (!canManageLeave) pendingLeaveQuery = pendingLeaveQuery.eq("member_id", user.id);
-  const [myAttendanceResult, attendanceCountResult, activeMembersResult, teamAttendanceResult, teamShiftsResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult] = await Promise.all([
+  const [myAttendanceResult, attendanceCountResult, activeMembersResult, teamAttendanceResult, teamShiftsResult, pendingLeaveResult, leaveTodayResult, correctionsResult, payrollResult, shiftResult, organizationHolidayResult] = await Promise.all([
     supabase.from("attendance_days").select("id,work_date,checked_in_at,checked_out_at").eq("organization_id", orgId).eq("member_id", user.id).eq("work_date", today).maybeSingle(),
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
     canManageAttendance ? supabase.from("org_members").select("user_id,department").eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ data: [], error: null }),
@@ -56,17 +56,19 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
     canManagePayroll ? supabase.from("payroll_runs").select("id,period_start,period_end,status,created_at").eq("organization_id", orgId).order("period_start", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("employee_shift_schedules").select("is_working_day,starts_at,ends_at,break_minutes").eq("organization_id", orgId).eq("member_id", user.id).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("organization_holidays").select("title").eq("organization_id", orgId).eq("holiday_date", today).eq("active", true).maybeSingle(),
   ]);
   const mine = myAttendanceResult.data;
   const pendingLeaves = pendingLeaveResult.count ?? 0;
   const attendanceCount = attendanceCountResult.count;
   const activeMembers = activeMembersResult.data ?? [];
   const teamAttendance = teamAttendanceResult.data ?? [];
-  const attendancePulseReady = !activeMembersResult.error && !teamAttendanceResult.error && !teamShiftsResult.error;
+  const attendancePulseReady = !activeMembersResult.error && !teamAttendanceResult.error && !teamShiftsResult.error && !organizationHolidayResult.error;
   type TeamShift = { member_id: string; weekday: number; is_working_day: boolean; starts_at: string | null; ends_at: string | null; effective_from: string };
   const latestShiftByMember = new Map<string, TeamShift>();
   for (const shift of (teamShiftsResult.data ?? []) as TeamShift[]) if (!latestShiftByMember.has(shift.member_id)) latestShiftByMember.set(shift.member_id, shift);
-  const scheduledToday = activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day).length;
+  const organizationHoliday = organizationHolidayResult.data?.title ?? null;
+  const scheduledToday = organizationHoliday ? 0 : activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day).length;
   const activeMemberIds = new Set(activeMembers.map((member) => member.user_id));
   const activeTeamAttendance = teamAttendance.filter((entry) => activeMemberIds.has(entry.member_id));
   const checkedInMembers = new Set(activeTeamAttendance.filter((entry) => entry.checked_in_at).map((entry) => entry.member_id));
@@ -75,7 +77,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const onLeaveMembers = new Set((leaveTodayResult.data ?? []).map((entry) => entry.member_id));
   const leaveTodayCount = canManageLeave && !leaveTodayResult.error ? onLeaveMembers.size : null;
   const attendanceFollowUpReady = attendancePulseReady && (!canManageLeave || !leaveTodayResult.error);
-  const scheduledNotStarted = activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day && !checkedInMembers.has(member.user_id) && !onLeaveMembers.has(member.user_id)).length;
+  const scheduledNotStarted = organizationHoliday ? 0 : activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day && !checkedInMembers.has(member.user_id) && !onLeaveMembers.has(member.user_id)).length;
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
   const [{ data: latestPayrollEntries }] = await Promise.all([
@@ -90,7 +92,9 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
     catch { return `${currency} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount)}`; }
   };
   const todayShift = shiftResult.data;
-  const shiftSummary = todayShift
+  const shiftSummary = organizationHoliday
+    ? `${organizationHoliday} · organization holiday`
+    : todayShift
     ? todayShift.is_working_day
       ? `${todayShift.starts_at?.slice(0, 5)}–${todayShift.ends_at?.slice(0, 5)} · ${todayShift.break_minutes} min break`
       : "Day off"
@@ -131,7 +135,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
         </section>
 
         {canManageAttendance && <section className="card people-attendance-pulse" aria-label="Today's team attendance pulse">
-          <div className="people-section-heading"><div><h2>Today’s attendance pulse</h2><p>{dateLabel(today, timezone)} · live team coverage in {timezone}</p></div><a href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={14}/></a></div>
+          <div className="people-section-heading"><div><h2>Today’s attendance pulse</h2><p>{dateLabel(today, timezone)} · {organizationHoliday ? `${organizationHoliday} · organization holiday` : `live team coverage in ${timezone}`}</p></div><a href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={14}/></a></div>
           <div className="people-pulse-grid">
             <div><span>Scheduled today</span><b>{attendancePulseReady ? scheduledToday : "—"}</b><small>Active team shifts</small></div>
             <div><span>Checked in</span><b>{attendancePulseReady ? checkedInMembers.size : "—"}</b><small>Started their workday</small></div>
