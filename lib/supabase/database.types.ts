@@ -107,6 +107,7 @@ export type Database = {
       manage_org_member: { Args: { target_org: string; target_user: string; new_role: Database["public"]["Enums"]["member_role"]; new_status: string }; Returns: boolean };
       set_member_department: { Args: { target_org: string; target_user: string; new_department: string | null }; Returns: boolean };
       review_leave_request: { Args: { target_org: string; request_id: string; decision: string }; Returns: boolean };
+      get_leave_usage: { Args: { target_org: string; target_year: number }; Returns: { member_id: string; leave_type: string; used_days: number }[] };
       set_leave_balance: { Args: { target_org: string; target_member: string; target_year: number; target_leave_type: "Annual" | "Sick" | "Personal" | "Unpaid" | "Other"; target_entitled_days: number; target_adjustment_days?: number }; Returns: boolean };
       save_leave_accrual_policy: { Args: { target_org: string; target_year: number; target_leave_type: "Annual" | "Sick" | "Personal"; target_annual_entitlement: number; target_frequency: "monthly" | "annual"; target_effective_from: string; target_active?: boolean }; Returns: boolean };
       process_leave_accruals: { Args: { target_day?: string; batch_size?: number }; Returns: number };
