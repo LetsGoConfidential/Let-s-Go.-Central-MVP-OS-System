@@ -6,6 +6,8 @@ import { recordAttendance } from "../attendance/actions";
 import { LiveHours, LiveHoursTotal } from "../attendance/live-hours";
 import { AttendanceTeamRoster } from "./AttendanceTeamRoster";
 import { dashboardAttendanceStatus } from "@/lib/attendance/dashboard-status.mjs";
+import { formatPayrollAmount, summarizePayroll, type PayrollAmounts } from "@/lib/payroll/run-summary.mjs";
+import { PayrollRunSummary } from "./PayrollRunSummary";
 
 type OrganizationInfo = { name: string; timezone: string; slug: string; currency: string } | { name: string; timezone: string; slug: string; currency: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
@@ -100,17 +102,22 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   }).sort((a, b) => a.name.localeCompare(b.name));
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
-  const [{ data: latestPayrollEntries }] = await Promise.all([
-    canManagePayroll && latestPayroll
-      ? supabase.from("payroll_entries").select("net_pay").eq("organization_id", orgId).eq("payroll_run_id", latestPayroll.id)
-      : Promise.resolve({ data: [] }),
-  ]);
-  const latestPayrollTotal = (latestPayrollEntries ?? []).reduce((sum, entry) => sum + Number(entry.net_pay), 0);
-  const currency = organization(membership)?.currency ?? "INR";
-  const money = (amount: number) => {
-    try { return new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount); }
-    catch { return `${currency} ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount)}`; }
-  };
+  const latestPayrollEntries: PayrollAmounts[] = [];
+  let payrollEntriesError = false;
+  if (canManagePayroll && latestPayroll) {
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await supabase.from("payroll_entries")
+        .select("currency,base_salary,monthly_allowance,bonus_paid,other_additions,deductions,net_pay")
+        .eq("organization_id", orgId).eq("payroll_run_id", latestPayroll.id)
+        .order("id").range(offset, offset + pageSize - 1);
+      if (error) { payrollEntriesError = true; break; }
+      latestPayrollEntries.push(...(data ?? []));
+      if ((data ?? []).length < pageSize) break;
+    }
+  }
+  const payrollGroups = summarizePayroll(latestPayrollEntries);
+  const singlePayrollGroup = payrollGroups.length === 1 ? payrollGroups[0] : null;
   const todayShift = shiftResult.data;
   const shiftSummary = organizationHoliday
     ? `${organizationHoliday} · organization holiday`
@@ -151,7 +158,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
           {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Corrections to review</span><span className="metric-icon"><Gauge size={16}/></span></div><div className="metric-value">{correctionsCount ?? "—"}</div><div className="live-metric-detail">Employee-submitted time corrections</div></article>}
           {canManageAttendance && <article className="metric card"><div className="metric-top"><span>Active team members</span><span className="metric-icon"><ShieldCheck size={16}/></span></div><div className="metric-value">{activeMembers.length}</div><div className="live-metric-detail">People in this organization, excluding client accounts</div></article>}
           {canManagePayroll && <article className="metric card"><div className="metric-top"><span>Latest payroll run</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value people-status-value">{latestPayroll?.status ?? "Not started"}</div><div className="live-metric-detail">{latestPayroll ? `Period begins ${latestPayroll.period_start}` : "Start a monthly run in Payroll"}</div></article>}
-          {canManagePayroll && latestPayroll && <article className="metric card"><div className="metric-top"><span>Latest run net total</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value">{money(latestPayrollTotal)}</div><div className="live-metric-detail">{(latestPayrollEntries ?? []).length} employee entries · {latestPayroll.status} snapshot</div></article>}
+          {canManagePayroll && latestPayroll && <article className="metric card"><div className="metric-top"><span>Latest run net total</span><span className="metric-icon"><WalletCards size={16}/></span></div><div className="metric-value">{payrollEntriesError ? "—" : singlePayrollGroup ? formatPayrollAmount(singlePayrollGroup.net_pay, singlePayrollGroup.currency) : payrollGroups.length > 1 ? "Multiple currencies" : "No entries"}</div><div className="live-metric-detail">{payrollEntriesError ? "Totals unavailable" : `${(latestPayrollEntries ?? []).length} employee entries · ${latestPayroll.status} snapshot`}</div></article>}
         </section>
 
         {canManageAttendance && <section className="card people-attendance-pulse" aria-label="Today's team attendance pulse">
@@ -168,6 +175,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
         </section>}
 
         {canManageAttendance && <AttendanceTeamRoster rows={rosterRows} timezone={timezone} unavailable={!attendancePulseReady || Boolean(rosterProfilesError) || (canManageLeave && Boolean(leaveTodayResult.error))}/>}
+        {canManagePayroll && latestPayroll && <PayrollRunSummary entries={latestPayrollEntries ?? []} status={latestPayroll.status} href={`/workspace/people/payroll?organization=${orgId}&run=${latestPayroll.id}`} unavailable={Boolean(payrollEntriesError)}/>}
 
         <div className="people-dashboard-grid">
           <section className="card people-module-card"><div className="people-section-heading"><div><h2>People workspace</h2><p>Choose a workspace to continue.</p></div></div><div className="people-module-grid">{cards.map(({ title, detail, href, icon: Icon }) => <a className="people-module-link" href={href} key={title}><span className="metric-icon"><Icon size={17}/></span><span className="people-module-copy"><b>{title}</b><small>{detail}</small></span><ArrowRight size={15}/></a>)}</div></section>

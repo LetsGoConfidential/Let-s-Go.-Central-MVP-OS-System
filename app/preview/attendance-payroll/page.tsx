@@ -1,5 +1,6 @@
 import { ArrowRight, CalendarClock, Clock3, FileText, WalletCards } from "lucide-react";
 import { AttendanceTeamRoster, type AttendanceTeamRow } from "@/app/workspace/people/AttendanceTeamRoster";
+import { PayrollRunSummary } from "@/app/workspace/people/PayrollRunSummary";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,9 @@ export default function AttendancePayrollPreview() {
         {[{ label: "Currently checked in", value: "2", Icon: Clock3 }, { label: "On approved leave", value: "1", Icon: FileText }, { label: "Scheduled awaiting check-in", value: "1", Icon: CalendarClock }, { label: "Payroll status", value: "Draft", Icon: WalletCards }].map(({ label, value, Icon }) => <article className="metric card" key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={16}/></span></div><div className="metric-value">{value}</div><div className="live-metric-detail">Illustrative data</div></article>)}
       </section>
       <AttendanceTeamRoster rows={rows} timezone="Asia/Kolkata" unavailable={false}/>
+      <PayrollRunSummary status="draft" href="/login" entries={[
+        { currency: "INR", base_salary: 420000, monthly_allowance: 30000, bonus_paid: 15000, other_additions: 2000, deductions: 12000, net_pay: 455000 },
+      ]}/>
       <section className="card people-module-card"><div className="people-section-heading"><div><h2>People workspace</h2><p>Sign in to access your organization’s attendance, leave, payroll and HR documents.</p></div></div><a className="signin-link" href="/login">Go to sign in <ArrowRight size={14}/></a></section>
     </div></section></main>;
 }
