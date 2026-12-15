@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { createFinanceTemplateVersion } from "../actions";
 
 type Membership = {
@@ -32,7 +33,7 @@ export default async function FinanceTemplatesPage({ searchParams }: {
   const { data: membershipRows } = await supabase.from("org_members")
     .select("organization_id,role,organizations(name,slug)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organization = orgInfo(membership);
   const organizationId = membership.organization_id;

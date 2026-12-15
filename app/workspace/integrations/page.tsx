@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Activity, CalendarClock, FileText, FolderOpen, ListTodo, PlugZap, Users, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { removeIntegration, sendSlackMessage, startSlackOAuth } from "./actions";
 import DisconnectSlackForm from "./DisconnectSlackForm";
 import { CrmIntakeGuide } from "./CrmIntakeGuide";
@@ -23,7 +24,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   if (!user) redirect("/login");
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,organizations(name)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;

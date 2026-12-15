@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ArrowRight, CalendarClock, CheckCircle2, Clock3, FileText, Gauge, ShieldCheck, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { PeopleSubnav } from "./PeopleSubnav";
 import { recordAttendance } from "../attendance/actions";
 import { LiveHours, LiveHoursTotal } from "../attendance/live-hours";
@@ -27,9 +28,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone,slug,currency)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization)
-    ?? memberships.find((row) => (Array.isArray(row.organizations) ? row.organizations[0] : row.organizations)?.slug === "lets-go-digitals")
-    ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const orgId = membership.organization_id;
   const timezone = organization(membership)?.timezone || "UTC";

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { convertWonLead, createLead, updateLeadStage } from "./actions";
 import { Modal } from "@/app/ui/Modal";
 
@@ -19,7 +20,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
 
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id, role, department, organizations(name, slug, currency)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((item) => item.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;
   const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: organization?.currency?.trim() || "INR", maximumFractionDigits: 0 });

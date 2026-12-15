@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CalendarClock, FileText, MessageSquare, Paperclip, Send, Trash2, Users } from "lucide-react";
 import NextImage from "next/image";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { dateInputValue } from "@/lib/dates";
 import { deleteContentAsset, submitContentReview, updateAssignedContent, updateContentItem, uploadContentAsset } from "../actions";
 
@@ -17,7 +18,7 @@ export default async function ContentItemPage({ params, searchParams }: { params
   if (!user) redirect("/login");
   const { data: memberRows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (memberRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const org = orgInfo(membership);

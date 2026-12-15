@@ -3,6 +3,7 @@ import Link from "next/link";
 import { FileText, ListTodo, Users, WalletCards } from "lucide-react";
 import { Modal } from "@/app/ui/Modal";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import DocumentLineItems from "./DocumentLineItems";
 import DocumentCustomFields from "./DocumentCustomFields";
 import { convertQuotationToInvoice, createCreditNote, createExpense, createInvoice, createInvoiceRefund, createQuotation, createRecurringInvoiceSchedule, generateRecurringInvoiceDrafts, markInvoiceSent, recordPayment, setRecurringInvoiceScheduleStatus, transitionQuotation, updateExpense } from "./actions";
@@ -31,7 +32,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   if (!user) redirect("/login");
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id, role, organizations(name, slug, currency, timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = orgInfo(membership);

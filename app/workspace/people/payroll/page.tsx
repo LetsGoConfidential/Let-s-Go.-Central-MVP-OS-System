@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { BadgeIndianRupee, CalendarDays, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { PeopleSubnav } from "../PeopleSubnav";
 import { createPayrollRun, decideCompensationProposal, proposeCompensation, transitionPayrollRun, updatePayrollEntry } from "./actions";
 import { BankDetailsPanel } from "./BankDetailsPanel";
@@ -51,7 +52,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const orgId = membership.organization_id;
   const [{ data: canManage }, { data: canReviewAttendance }, { data: canManageKpis }, { data: rawCompensation }, { data: memberRows }, { data: rawRuns }, { data: rawProposals }] = await Promise.all([

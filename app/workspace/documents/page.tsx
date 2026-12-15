@@ -9,6 +9,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 
 type Membership = {
   organization_id: string;
@@ -64,7 +65,7 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
     .eq("user_id", user.id)
     .eq("status", "active");
   const memberships = (raw ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
 
   const orgId = membership.organization_id;

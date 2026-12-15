@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { PeopleSubnav } from "../people/PeopleSubnav";
 import { cancelLeaveRequest, deactivateOrganizationHoliday, requestLeave, reviewLeaveRequest, saveLeaveAccrualPolicy, saveOrganizationHoliday, setLeaveBalance } from "./actions";
 
@@ -18,7 +19,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   const { data: membershipsRaw } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipsRaw ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const timezone = organization(membership)?.timezone ?? "UTC";

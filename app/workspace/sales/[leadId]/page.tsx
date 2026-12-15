@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ArrowLeft, Building2, CalendarClock, CircleDollarSign, Mail, Phone, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { dateInputValue } from "@/lib/dates";
 import { convertWonLead, updateLeadNextAction, updateLeadProfile } from "../actions";
 import { Modal } from "@/app/ui/Modal";
@@ -15,7 +16,7 @@ export default async function LeadDetailPage({ params, searchParams }: { params:
   if (!user) redirect("/login");
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,department,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;

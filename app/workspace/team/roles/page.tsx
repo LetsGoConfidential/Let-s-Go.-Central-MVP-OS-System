@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import type { Json } from "@/lib/supabase/database.types";
 import { assignCustomRole, saveCustomRole } from "./actions";
 
@@ -24,7 +25,7 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((item) => item.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const [{ data: canManage }, { data: roleRows }, { data: members }, { data: assignmentRows }] = await Promise.all([

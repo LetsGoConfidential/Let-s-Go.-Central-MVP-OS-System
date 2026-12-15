@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Activity, BarChart3, Bot, CalendarClock, CircleAlert, FileText, ListTodo, Users, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { createWorkspace } from "./actions";
 import { taskDateLabel } from "@/lib/tasks/dates.mjs";
 
@@ -28,9 +29,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
     .eq("user_id", user.id)
     .eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const activeMembership = memberships.find((membership) => membership.organization_id === requestedOrg)
-    ?? memberships.find((membership) => (Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations)?.slug === "lets-go-digitals")
-    ?? memberships[0];
+  const activeMembership = resolveOrganizationMembership(memberships, requestedOrg);
 
   if (!activeMembership) {
     const onboardingError = onboarding === "slug-taken" ? "That workspace address is already in use. Choose another one." : onboarding === "invalid" ? "Enter a workspace name and a valid address (lowercase letters, numbers, and hyphens)." : onboarding ? "We couldn’t create the workspace. Please retry." : null;

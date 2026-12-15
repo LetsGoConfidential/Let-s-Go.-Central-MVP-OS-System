@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { Activity, ArrowLeft, CalendarClock, CheckCircle2, FileText, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { Modal } from "@/app/ui/Modal";
 import { createContact, updateClientDetails, updateContact } from "../actions";
 
@@ -16,7 +17,7 @@ export default async function ClientDetailPage({ params, searchParams }: { param
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const org = orgInfo(membership);

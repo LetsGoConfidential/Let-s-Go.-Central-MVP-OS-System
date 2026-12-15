@@ -9,6 +9,7 @@ Let’s Go Digitals can use one secure workspace to manage a lead from first con
 - Main includes a department-filtered attendance roster, a sample dashboard at `/preview/attendance-payroll`, and a payroll breakdown grouped by currency. The preview uses fictional data.
 - CRM lead intake is available at `POST /api/integrations/crm/leads`. It requires a Supabase user JWT, an organization ID and an idempotency key. The integration guide is in `/workspace/integrations`. Imports create new leads assigned to the caller and do not update existing leads.
 - Hosted Supabase migration `20261215111637` is applied and matches the repository. A rollback-only hosted test verified creation, retry, audit logging, cross-tenant denial and ordinary-member denial. The migration adds a private receipt table and permission-checked RPC.
+- The hosted workspace has three organizations and one Auth user. Let’s Go Digitals is the intended default; two other workspaces are empty. I left those records intact. A shared resolver now preserves explicit tenant selection and defaults to Let’s Go Digitals across 29 workspace pages.
 - Local lint, type checks, production build, route smoke checks and new unit tests passed. The full GitHub Actions database run and a real external CRM-to-app request remain unverified. Public deployment, provider setup and browser-based sign-in/invitation checks remain outstanding.
 
 ## Previous data and deployment boundary — 2026-12-14

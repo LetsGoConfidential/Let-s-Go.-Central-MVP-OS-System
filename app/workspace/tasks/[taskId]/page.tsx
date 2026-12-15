@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, CircleAlert, ListChecks } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { Modal } from "@/app/ui/Modal";
 import { addTaskComment, updateTaskDetails, updateTaskStatus } from "../actions";
 import { taskDateInZone, taskDateLabel } from "@/lib/tasks/dates.mjs";
@@ -18,7 +19,7 @@ export default async function TaskDetailPage({ params, searchParams }: { params:
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((item) => item.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;

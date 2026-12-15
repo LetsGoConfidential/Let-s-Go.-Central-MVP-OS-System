@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Activity, CalendarClock, FileText, FolderOpen, ListTodo, Users, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { deleteOrganizationFile, uploadOrganizationFile } from "./actions";
 
 type Membership = { organization_id: string; role: string; organizations: { name: string; timezone: string } | { name: string; timezone: string }[] | null };
@@ -13,7 +14,7 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
   if (!user) redirect("/login");
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;

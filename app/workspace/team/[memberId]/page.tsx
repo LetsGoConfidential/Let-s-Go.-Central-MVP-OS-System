@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Clock3, ShieldCheck, UserRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { getTeamKpiTemplates } from "@/lib/team-kpi-templates";
 import { saveTeamPerformanceReview } from "../actions";
 import KpiGoalForm from "../KpiGoalForm";
@@ -36,7 +37,7 @@ export default async function TeamMemberPage({ params, searchParams }: { params:
   if (!user) redirect("/login");
   const { data: membershipRows } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone,currency)").eq("user_id", user.id).eq("status", "active");
   const memberships = (membershipRows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const { data: canManage } = await supabase.rpc("has_org_permission", { target_org: organizationId, permission_key: "team.performance.manage" });

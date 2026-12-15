@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Activity, CalendarClock, CircleDollarSign, FileText, ListTodo, Settings2, Users, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { supportedCurrencies } from "@/lib/organization/currencies";
 import { saveOrganizationSettings } from "./actions";
 
@@ -14,7 +15,7 @@ export default async function OrganizationSettingsPage({ searchParams }: { searc
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const [{ data: organizationRow }, { data: canManage }] = await Promise.all([

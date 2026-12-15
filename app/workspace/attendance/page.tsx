@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Clock3 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { PeopleSubnav } from "../people/PeopleSubnav";
 import { recordAttendance, requestAttendanceCorrection, reviewAttendanceCorrection } from "./actions";
 import { AttendancePolicyCard } from "./AttendancePolicyCard";
@@ -23,7 +24,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   if (!user) redirect("/login");
   const { data: raw } = await supabase.from("org_members").select("organization_id,role,organizations(name,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (raw ?? []) as unknown as Membership[];
-  const membership = memberships.find((row) => row.organization_id === params.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, params.organization);
   if (!membership) redirect("/workspace");
   const orgId = membership.organization_id;
   const timezone = organization(membership)?.timezone ?? "UTC";

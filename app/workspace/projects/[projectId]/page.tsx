@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, CircleDollarSign, ListChecks } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { Modal } from "@/app/ui/Modal";
 import { updateProjectDetails } from "../actions";
 import { taskDateLabel } from "@/lib/tasks/dates.mjs";
@@ -20,7 +21,7 @@ export default async function ProjectDetailPage({ params, searchParams }: { para
   if (!user) redirect("/login");
   const { data: rows } = await supabase.from("org_members").select("organization_id,role,organizations(name,currency,timezone)").eq("user_id", user.id).eq("status", "active");
   const memberships = (rows ?? []) as unknown as Membership[];
-  const membership = memberships.find((item) => item.organization_id === query.organization) ?? memberships[0];
+  const membership = resolveOrganizationMembership(memberships, query.organization);
   if (!membership) redirect("/workspace");
   const organizationId = membership.organization_id;
   const organization = Array.isArray(membership.organizations) ? membership.organizations[0] : membership.organizations;
