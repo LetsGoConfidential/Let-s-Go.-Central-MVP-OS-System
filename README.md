@@ -60,6 +60,10 @@ Scheduled automations and queued new-lead events use the shared worker endpoint 
 
 Task assignment emails use the same worker and Supabase queue. Configure server-only `RESEND_API_KEY` and `RESEND_FROM_EMAIL` with a verified Resend sender; employees can manage their own notification preference on the Tasks page. Until both provider values are set, the worker reports email delivery as skipped and leaves queued messages untouched. The outbox stores recipient and task snapshots in this project's Supabase database and retries provider failures up to five times; message requests use an idempotency key to prevent duplicate sends when the worker retries.
 
+Task due times in these messages use the organization’s configured timezone. If that timezone cannot be loaded or is invalid, the message labels the time in UTC. `pnpm preflight` reports partial email configuration.
+
+Task date forms interpret the selected day as 23:59 in the workspace timezone. Task lists, details, and notification emails show that workspace’s local date; the stored timestamp remains an absolute instant.
+
 To link the first founder account to the seeded Let’s Go Digitals workspace, create the account through Supabase Auth, then run this once in the Supabase SQL editor with that account's UUID (from Authentication → Users):
 
 ```sql

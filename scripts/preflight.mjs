@@ -102,6 +102,11 @@ const aiConfigured = aiNames.every(usable);
 const aiStarted = aiNames.some(usable);
 report("AI provider configuration", aiConfigured || !aiStarted, aiConfigured ? "configured" : aiStarted ? "partial configuration; set both server-only values" : "optional until AI is enabled");
 
+const emailNames = ["RESEND_API_KEY", "RESEND_FROM_EMAIL"];
+const emailConfigured = emailNames.every(usable);
+const emailStarted = emailNames.some(usable);
+report("Task email configuration", emailConfigured || !emailStarted, emailConfigured ? "configured; verify the sender with Resend" : emailStarted ? "partial configuration; set both server-only values" : "optional until task email delivery is enabled");
+
 const migrationDir = resolve(root, "supabase", "migrations");
 const migrations = existsSync(migrationDir)
   ? readdirSync(migrationDir).filter((name) => /^\d{14}_.+\.sql$/.test(name)).sort()

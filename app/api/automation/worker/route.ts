@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { formatTaskDueAt } from "@/lib/notifications/task-assignment-email.mjs";
 
 export const runtime = "nodejs";
 
@@ -37,13 +38,18 @@ async function processTaskAssignmentEmails(admin: ReturnType<typeof createAdminC
   const { data, error } = await admin.rpc("claim_task_assignment_emails", { batch_size: 20 });
   if (error) throw new Error("Could not claim task assignment messages");
   const emails = (data ?? []) as TaskAssignmentEmail[];
+  const organizationIds = [...new Set(emails.map((email) => email.organization_id))];
+  const { data: organizations } = organizationIds.length
+    ? await admin.from("organizations").select("id,timezone").in("id", organizationIds)
+    : { data: [] };
+  const timezoneByOrganization = new Map((organizations ?? []).map((organization) => [organization.id, organization.timezone]));
   let sent = 0;
   let failed = 0;
   for (const email of emails) {
     let providerId: string | null = null;
     let failureCode: string | null = null;
     try {
-      const due = email.task_due_at ? new Date(email.task_due_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "No due date set";
+      const due = formatTaskDueAt(email.task_due_at, timezoneByOrganization.get(email.organization_id) ?? "UTC");
       const href = taskUrl(email);
       const safeTitle = escapeHtml(email.task_title);
       const safeWorkspace = escapeHtml(email.workspace_name);

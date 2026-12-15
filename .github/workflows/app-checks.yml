@@ -58,6 +58,12 @@ jobs:
       - name: Test holiday-aware attendance roster statuses
         run: pnpm test:attendance-roster
 
+      - name: Test tenant-local task assignment emails
+        run: pnpm test:task-assignment-email
+
+      - name: Test workspace-local task deadlines
+        run: pnpm test:task-dates
+
       - name: Build production app
         run: pnpm build
 

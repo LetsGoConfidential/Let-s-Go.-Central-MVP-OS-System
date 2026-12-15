@@ -13,6 +13,8 @@
     "test:auth-user-lookup": "node --test scripts/test-auth-user-lookup.mjs",
     "test:attendance-time": "node --test scripts/test-attendance-time.mjs",
     "test:attendance-roster": "node --test scripts/test-attendance-roster.mjs",
+    "test:task-assignment-email": "node --test scripts/test-task-assignment-email.mjs",
+    "test:task-dates": "node --test scripts/test-task-dates.mjs",
     "preflight": "node scripts/preflight.mjs",
     "db:push:remote": "node scripts/db-push-remote.mjs",
     "demo:seed": "node scripts/seed-demo-users.mjs",

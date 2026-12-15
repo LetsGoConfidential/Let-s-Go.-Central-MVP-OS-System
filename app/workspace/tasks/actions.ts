@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isOneOf } from "@/lib/validation";
+import { taskDeadlineForDate } from "@/lib/tasks/dates.mjs";
 
 const taskStatuses = ["todo", "in_progress", "blocked", "done"] as const;
 const priorities = ["low", "medium", "high", "urgent"] as const;
@@ -17,6 +18,13 @@ async function writer(organizationId: string) {
   return { supabase, user };
 }
 
+async function taskDeadline(supabase: Awaited<ReturnType<typeof createClient>>, organizationId: string, date: string) {
+  if (!date) return null;
+  const { data: organization, error } = await supabase.from("organizations").select("timezone").eq("id", organizationId).maybeSingle();
+  if (error || !organization) return undefined;
+  return taskDeadlineForDate(date, organization.timezone) ?? undefined;
+}
+
 export async function createTask(formData: FormData) {
   const organizationId = String(formData.get("organization_id") ?? "");
   const projectId = String(formData.get("project_id") ?? "");
@@ -28,12 +36,13 @@ export async function createTask(formData: FormData) {
   const dateValid = !dueDate || (/^\d{4}-\d{2}-\d{2}$/.test(dueDate) && Number.isFinite(Date.parse(`${dueDate}T00:00:00Z`)) && new Date(`${dueDate}T00:00:00Z`).toISOString().slice(0, 10) === dueDate);
   if (!organizationId || title.length < 2 || title.length > 200 || description.length > 5000 || !isOneOf(priorities, priority) || !dateValid) redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&error=invalid`);
   const { supabase, user } = await writer(organizationId);
-  const [{ data: project }, { data: assignee }] = await Promise.all([
+  const [{ data: project }, { data: assignee }, dueAt] = await Promise.all([
     projectId ? supabase.from("projects").select("client_id").eq("organization_id", organizationId).eq("id", projectId).maybeSingle() : Promise.resolve({ data: null }),
     assigneeId ? supabase.from("org_members").select("user_id").eq("organization_id", organizationId).eq("user_id", assigneeId).eq("status", "active").neq("role", "client").maybeSingle() : Promise.resolve({ data: null }),
+    taskDeadline(supabase, organizationId, dueDate),
   ]);
-  if ((projectId && !project) || (assigneeId && !assignee)) redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&error=invalid`);
-  const { error } = await supabase.from("tasks").insert({ organization_id: organizationId, project_id: projectId || null, client_id: project?.client_id ?? null, assignee_id: assigneeId || null, title, description: description || null, priority, due_at: dueDate ? `${dueDate}T23:59:00` : null, created_by: user.id });
+  if ((projectId && !project) || (assigneeId && !assignee) || dueAt === undefined) redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&error=invalid`);
+  const { error } = await supabase.from("tasks").insert({ organization_id: organizationId, project_id: projectId || null, client_id: project?.client_id ?? null, assignee_id: assigneeId || null, title, description: description || null, priority, due_at: dueAt, created_by: user.id });
   if (error) redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/tasks"); revalidatePath("/workspace/projects");
   redirect(`/workspace/tasks?organization=${encodeURIComponent(organizationId)}&created=1`);
@@ -105,13 +114,14 @@ export async function updateTaskDetails(formData: FormData) {
   const { supabase } = await writer(organizationId);
   const { data: existing } = await supabase.from("tasks").select("status,completed_at").eq("organization_id", organizationId).eq("id", taskId).maybeSingle();
   if (!existing) redirect(`${target}&error=save`);
-  const [{ data: project }, { data: assignee }] = await Promise.all([
+  const [{ data: project }, { data: assignee }, dueAt] = await Promise.all([
     projectId ? supabase.from("projects").select("id,client_id").eq("organization_id", organizationId).eq("id", projectId).maybeSingle() : Promise.resolve({ data: null }),
     assigneeId ? supabase.from("org_members").select("user_id").eq("organization_id", organizationId).eq("user_id", assigneeId).eq("status", "active").neq("role", "client").maybeSingle() : Promise.resolve({ data: null }),
+    taskDeadline(supabase, organizationId, dueDate),
   ]);
-  if ((projectId && !project) || (assigneeId && !assignee)) redirect(`${target}&error=invalid`);
+  if ((projectId && !project) || (assigneeId && !assignee) || dueAt === undefined) redirect(`${target}&error=invalid`);
   const completedAt = status !== "done" ? null : existing.status === "done" ? existing.completed_at : new Date().toISOString();
-  const { error } = await supabase.from("tasks").update({ title, description: description || null, project_id: projectId || null, client_id: project?.client_id ?? null, assignee_id: assigneeId || null, status, priority, due_at: dueDate ? `${dueDate}T23:59:00` : null, completed_at: completedAt }).eq("organization_id", organizationId).eq("id", taskId);
+  const { error } = await supabase.from("tasks").update({ title, description: description || null, project_id: projectId || null, client_id: project?.client_id ?? null, assignee_id: assigneeId || null, status, priority, due_at: dueAt, completed_at: completedAt }).eq("organization_id", organizationId).eq("id", taskId);
   if (error) redirect(`${target}&error=save`);
   revalidatePath("/workspace"); revalidatePath("/workspace/tasks"); revalidatePath(`/workspace/tasks/${taskId}`);
   redirect(`${target}&updated=1`);
