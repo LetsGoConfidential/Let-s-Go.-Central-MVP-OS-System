@@ -4,7 +4,14 @@
 
 Let’s Go Digitals can use one secure workspace to manage a lead from first contact through a client engagement, plan delivery work, coordinate content and tasks, track invoices and expenses, and see the business state on a founder dashboard. A second organization can be created without changing code, and cross-tenant access is blocked by Supabase Row Level Security (RLS).
 
-## Current data and deployment boundary — 2026-12-14
+## Current verification — 2026-12-15
+
+- Main includes a department-filtered attendance roster, a sample dashboard at `/preview/attendance-payroll`, and a payroll breakdown grouped by currency. The preview uses fictional data.
+- CRM lead intake is available at `POST /api/integrations/crm/leads`. It requires a Supabase user JWT, an organization ID and an idempotency key. The integration guide is in `/workspace/integrations`. Imports create new leads assigned to the caller and do not update existing leads.
+- Hosted Supabase migration `20261215111637` is applied and matches the repository. A rollback-only hosted test verified creation, retry, audit logging, cross-tenant denial and ordinary-member denial. The migration adds a private receipt table and permission-checked RPC.
+- Local lint, type checks, production build, route smoke checks and new unit tests passed. The full GitHub Actions database run and a real external CRM-to-app request remain unverified. Public deployment, provider setup and browser-based sign-in/invitation checks remain outstanding.
+
+## Previous data and deployment boundary — 2026-12-14
 
 - Supabase project `xgxmiadvoebmxlfejfci` is the product's only hosted data platform. Supabase manages the PostgreSQL engine; the app does not connect to a separate database. Auth, tenant records, and private file storage are hosted in this project.
 - The project is currently `ACTIVE_HEALTHY`. Live Supabase checks confirm all 84 repository migrations are applied through `20261214114209` (`attendance_month_summary`). One confirmed demo Auth user and one active owner membership are present in the founder tenant; password sign-in is not verified. The hosted database policy and security checks are recorded in [product review guide](product-review-guide.md).
