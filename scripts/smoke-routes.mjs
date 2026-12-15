@@ -206,6 +206,11 @@ try {
   await checkLoginEntry();
   await checkPublicPage("/preview", "Illustrative preview");
   await checkPublicPage("/preview/attendance-payroll", "Team attendance roster");
+  {
+    const response = await fetch(`${baseUrl}/api/integrations/crm/leads`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    assert.equal(response.status, 401, "CRM intake must reject requests without a bearer token");
+    console.log("PASS CRM intake rejects unauthenticated requests");
+  }
   await checkPreviewAttendanceLink();
   await checkPublicPage("/login", "Welcome back");
   await checkSafeLoginDestination();

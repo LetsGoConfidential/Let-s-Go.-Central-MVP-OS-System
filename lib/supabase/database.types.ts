@@ -77,6 +77,7 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      import_crm_lead: { Args: { target_org: string; request_key: string; company_name: string; contact_name: string | null; contact_email: string | null; contact_phone: string | null; lead_source: string | null }; Returns: string };
       is_org_member: { Args: { target_org: string }; Returns: boolean };
       has_org_permission: { Args: { target_org: string; permission_key: string }; Returns: boolean };
       attendance_month_summary: { Args: { target_org: string; target_month: string }; Returns: { member_id: string; days_present: number; completed_days: number; elapsed_seconds: number; late_days: number }[] };

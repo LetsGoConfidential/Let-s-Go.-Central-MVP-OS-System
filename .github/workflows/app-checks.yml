@@ -64,6 +64,12 @@ jobs:
       - name: Test workspace-local task deadlines
         run: pnpm test:task-dates
 
+      - name: Test CRM intake validation and payload limits
+        run: node --test scripts/test-crm-intake.mjs
+
+      - name: Test attendance dashboard and payroll summaries
+        run: node --test scripts/test-attendance-dashboard.mjs scripts/test-payroll-run-summary.mjs
+
       - name: Build production app
         run: pnpm build
 
