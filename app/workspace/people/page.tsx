@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { PeopleSubnav } from "./PeopleSubnav";
 import { recordAttendance } from "../attendance/actions";
 import { LiveHours, LiveHoursTotal } from "../attendance/live-hours";
+import { AttendanceTeamRoster } from "./AttendanceTeamRoster";
+import { dashboardAttendanceStatus } from "@/lib/attendance/dashboard-status.mjs";
 
 type OrganizationInfo = { name: string; timezone: string; slug: string; currency: string } | { name: string; timezone: string; slug: string; currency: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
@@ -50,7 +52,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
     canManageAttendance ? supabase.from("attendance_days").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("work_date", today).not("checked_in_at", "is", null).is("checked_out_at", null) : Promise.resolve({ count: null, error: null }),
     canManageAttendance ? supabase.from("org_members").select("user_id,department").eq("organization_id", orgId).eq("status", "active").neq("role", "client") : Promise.resolve({ data: [], error: null }),
     canManageAttendance ? supabase.from("attendance_days").select("member_id,checked_in_at,checked_out_at,late_minutes").eq("organization_id", orgId).eq("work_date", today) : Promise.resolve({ data: [], error: null }),
-    canManageAttendance ? supabase.from("employee_shift_schedules").select("member_id,weekday,is_working_day,starts_at,ends_at,effective_from").eq("organization_id", orgId).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }) : Promise.resolve({ data: [], error: null }),
+    canManageAttendance ? supabase.from("employee_shift_schedules").select("member_id,weekday,is_working_day,starts_at,ends_at,break_minutes,effective_from").eq("organization_id", orgId).eq("weekday", todayWeekday).lte("effective_from", today).order("effective_from", { ascending: false }) : Promise.resolve({ data: [], error: null }),
     pendingLeaveQuery,
     canManageLeave ? supabase.from("leave_requests").select("member_id").eq("organization_id", orgId).eq("status", "approved").lte("start_date", today).gte("end_date", today) : Promise.resolve({ data: [], error: null }),
     canManageAttendance ? supabase.from("attendance_corrections").select("id", { count: "exact", head: true }).eq("organization_id", orgId).eq("status", "pending") : Promise.resolve({ count: null, error: null }),
@@ -64,7 +66,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const activeMembers = activeMembersResult.data ?? [];
   const teamAttendance = teamAttendanceResult.data ?? [];
   const attendancePulseReady = !activeMembersResult.error && !teamAttendanceResult.error && !teamShiftsResult.error && !organizationHolidayResult.error;
-  type TeamShift = { member_id: string; weekday: number; is_working_day: boolean; starts_at: string | null; ends_at: string | null; effective_from: string };
+  type TeamShift = { member_id: string; weekday: number; is_working_day: boolean; starts_at: string | null; ends_at: string | null; break_minutes: number; effective_from: string };
   const latestShiftByMember = new Map<string, TeamShift>();
   for (const shift of (teamShiftsResult.data ?? []) as TeamShift[]) if (!latestShiftByMember.has(shift.member_id)) latestShiftByMember.set(shift.member_id, shift);
   const organizationHoliday = organizationHolidayResult.data?.title ?? null;
@@ -78,6 +80,24 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
   const leaveTodayCount = canManageLeave && !leaveTodayResult.error ? onLeaveMembers.size : null;
   const attendanceFollowUpReady = attendancePulseReady && (!canManageLeave || !leaveTodayResult.error);
   const scheduledNotStarted = organizationHoliday ? 0 : activeMembers.filter((member) => latestShiftByMember.get(member.user_id)?.is_working_day && !checkedInMembers.has(member.user_id) && !onLeaveMembers.has(member.user_id)).length;
+  const { data: rosterProfiles, error: rosterProfilesError } = canManageAttendance && activeMembers.length
+    ? await supabase.from("profiles").select("id,full_name").in("id", activeMembers.map((member) => member.user_id))
+    : { data: [], error: null };
+  const rosterNames = new Map((rosterProfiles ?? []).map((profile) => [profile.id, profile.full_name]));
+  const attendanceByMember = new Map(activeTeamAttendance.map((entry) => [entry.member_id, entry]));
+  const rosterRows = activeMembers.map((member) => {
+    const shift = latestShiftByMember.get(member.user_id);
+    const entry = attendanceByMember.get(member.user_id);
+    const checkedInAt = entry?.checked_in_at ?? null;
+    const checkedOutAt = entry?.checked_out_at ?? null;
+    const shiftLabel = organizationHoliday ? "Organization holiday" : !shift ? "Unassigned" : !shift.is_working_day ? "Day off"
+      : `${shift.starts_at?.slice(0, 5) ?? "—"}–${shift.ends_at?.slice(0, 5) ?? "—"} · ${shift.break_minutes}m break`;
+    return {
+      id: member.user_id, name: rosterNames.get(member.user_id) || "Team member", department: member.department || "Unassigned",
+      shift: shiftLabel, checkedInAt, checkedOutAt, lateMinutes: entry?.late_minutes ?? null,
+      status: dashboardAttendanceStatus({ checkedInAt, checkedOutAt, onLeave: onLeaveMembers.has(member.user_id), holiday: Boolean(organizationHoliday), shift: shift ? { isWorkingDay: shift.is_working_day } : null }),
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
   const correctionsCount = correctionsResult.count;
   const latestPayroll = payrollResult.data;
   const [{ data: latestPayrollEntries }] = await Promise.all([
@@ -146,6 +166,8 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
           </div>
           <p className="data-note role-note">A missing check-in is a follow-up signal, not an absence decision. Approved leave and exceptions should be reviewed before taking action.</p>
         </section>}
+
+        {canManageAttendance && <AttendanceTeamRoster rows={rosterRows} timezone={timezone} unavailable={!attendancePulseReady || Boolean(rosterProfilesError) || (canManageLeave && Boolean(leaveTodayResult.error))}/>}
 
         <div className="people-dashboard-grid">
           <section className="card people-module-card"><div className="people-section-heading"><div><h2>People workspace</h2><p>Choose a workspace to continue.</p></div></div><div className="people-module-grid">{cards.map(({ title, detail, href, icon: Icon }) => <a className="people-module-link" href={href} key={title}><span className="metric-icon"><Icon size={17}/></span><span className="people-module-copy"><b>{title}</b><small>{detail}</small></span><ArrowRight size={15}/></a>)}</div></section>

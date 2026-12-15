@@ -35,7 +35,7 @@ export default function Home() {
       <a className="brand" href="#"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></a>
       <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>Let’s Go Digitals</b><small>Founder workspace</small></span><ChevronDown size={15} /></div>
       <div className="nav-caption">WORKSPACE</div>
-      <nav aria-label="Main navigation">{navigation.map(({ label, icon: Icon, active }) => <a key={label} className={`nav-link ${active ? "active" : ""}`} href={label === "Attendance & Payroll" ? "/workspace/people" : "#"}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{label === "Tasks" && <span className="nav-count">8</span>}</a>)}</nav>
+      <nav aria-label="Main navigation">{navigation.map(({ label, icon: Icon, active }) => <a key={label} className={`nav-link ${active ? "active" : ""}`} href={label === "Attendance & Payroll" ? "/preview/attendance-payroll" : "#"}><Icon size={17} strokeWidth={1.8} /><span>{label}</span>{label === "Tasks" && <span className="nav-count">8</span>}</a>)}</nav>
       <div className="nav-caption tools-caption">TOOLS</div>
       <a className="nav-link" href="#"><Zap size={17} strokeWidth={1.8} /><span>Automations</span></a>
       <a className="nav-link" href="#"><Command size={17} strokeWidth={1.8} /><span>Integrations</span></a>

@@ -1,0 +1,19 @@
+.people-team-roster{padding:20px;margin-bottom:15px}
+.people-roster-heading,.people-roster-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.people-roster-heading{justify-content:space-between;margin-bottom:16px}
+.people-roster-heading h2{font:700 17px 'Plus Jakarta Sans',sans-serif;color:#25334a;margin:4px 0}
+.people-roster-heading p,.people-roster-footer{font-size:11px;color:#718096;margin:0;line-height:1.5}
+.people-roster-refresh,.people-roster-filters select,.people-roster-search{border:1px solid #dfe6ef;border-radius:8px;background:#fff;color:#42516a;font-size:12px;min-height:36px}
+.people-roster-refresh,.people-roster-search{display:flex;align-items:center;gap:7px;padding:0 10px}
+.people-roster-refresh{cursor:pointer}.people-roster-filters select{padding:0 9px;max-width:100%}
+.people-roster-search{flex:1;min-width:150px;max-width:300px;color:#718096}
+.people-roster-search input{border:0;background:transparent;outline:0;min-width:0;width:100%;font:inherit;color:#334155}
+.people-roster-search:focus-within,.people-roster-refresh:focus-visible,.people-roster-filters select:focus-visible{outline:2px solid #4e7cf4;outline-offset:2px}
+.people-roster-scroll{overflow-x:auto;margin-top:14px}.people-roster-scroll table{width:100%;border-collapse:collapse;text-align:left;min-width:580px}
+.people-roster-scroll th{background:#f5f7fb;color:#64748b;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.people-roster-scroll th,.people-roster-scroll td{padding:11px 10px;border-bottom:1px solid #edf1f6}
+.people-roster-scroll td{font-size:12px;color:#526177}.people-roster-scroll td b{color:#28364b}
+.people-roster-status{display:inline-block;background:#f0f3f8;color:#58677d;border-radius:20px;padding:4px 8px;font-size:10px;font-weight:650;white-space:nowrap}
+.people-roster-status.is-active{background:#e3f7ed;color:#08764d}.people-roster-status.is-complete{background:#e9efff;color:#345eb8}
+.people-roster-late{display:block;color:#a35d08;font-size:10px;margin-top:4px}.people-roster-footer{margin-top:12px}
+@media(max-width:620px){.people-team-roster{padding:14px}.people-roster-search{max-width:none;flex-basis:100%}}

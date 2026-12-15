@@ -75,8 +75,8 @@ async function checkPreviewAttendanceLink() {
   const html = await response.text();
   assert.equal(response.status, 200, "/preview should remain available");
   assert.ok(html.includes("Attendance &amp; Payroll"), "preview should show Attendance & Payroll in its workspace navigation");
-  assert.ok(html.includes('href="/workspace/people"'), "Attendance & Payroll should open the protected people workspace");
-  console.log("PASS preview shows an Attendance & Payroll link to the protected workspace");
+  assert.ok(html.includes('href="/preview/attendance-payroll"'), "Attendance & Payroll should open its illustrative preview");
+  console.log("PASS preview links to Attendance & Payroll");
 }
 
 async function checkSafeLoginDestination() {
@@ -205,6 +205,7 @@ try {
 
   await checkLoginEntry();
   await checkPublicPage("/preview", "Illustrative preview");
+  await checkPublicPage("/preview/attendance-payroll", "Team attendance roster");
   await checkPreviewAttendanceLink();
   await checkPublicPage("/login", "Welcome back");
   await checkSafeLoginDestination();
