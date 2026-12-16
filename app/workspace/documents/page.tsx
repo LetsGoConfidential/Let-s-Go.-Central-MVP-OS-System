@@ -1,3 +1,4 @@
+import { WorkspaceNav } from "@/app/workspace/WorkspaceNav";
 import { redirect } from "next/navigation";
 import {
   BriefcaseBusiness,
@@ -76,7 +77,6 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
   ]);
   const billing = `/workspace/finance?organization=${organization}`;
   const reports = `/workspace/reports?organization=${organization}`;
-  const people = `/workspace/people?organization=${organization}`;
 
   const billingCards: HubCard[] = canManageFinance ? [
     {
@@ -156,12 +156,7 @@ export default async function DocumentsHub({ searchParams }: { searchParams: Pro
         <a className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></a>
         <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName(membership)}</b><small>{membership.role}</small></span></div>
         <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation">
-          <a className="nav-link" href={`/workspace?organization=${organization}`}>Overview</a>
-          <a className="nav-link" href={`${people}`}>Attendance & Payroll</a>
-          <a className="nav-link active" href={`/workspace/documents?organization=${organization}`}>Documents & Reports</a>
-          <a className="nav-link" href={`/workspace/team?organization=${organization}`}>Team & KPIs</a>
-        </nav>
+        <WorkspaceNav organizationId={organization} active="documents"/>
         <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div>
       </aside>
 

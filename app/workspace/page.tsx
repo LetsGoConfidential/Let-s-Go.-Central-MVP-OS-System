@@ -1,6 +1,7 @@
+import { WorkspaceNav } from "@/app/workspace/WorkspaceNav";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Activity, BarChart3, Bot, CalendarClock, CircleAlert, FileText, ListTodo, Users, WalletCards } from "lucide-react";
+import { Activity, CalendarClock, CircleAlert, FileText, ListTodo, Users, WalletCards } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { resolveOrganizationMembership } from "@/lib/organizations/membership.mjs";
 import { createWorkspace } from "./actions";
@@ -37,12 +38,10 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   }
 
   const orgId = activeMembership.organization_id;
-  const [{ data: canManageFinance }, { data: canWrite }, { data: canManageOwnSales }, { data: canUpdateOwnTasks }, { data: canManageTeam }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }, { data: canManageOrganization }] = await Promise.all([
+  const [{ data: canManageFinance }, { data: canWrite }, { data: canUpdateOwnTasks }, { data: canManageAttendance }, { data: canManageLeave }, { data: canManagePayroll }, { data: canManageOrganization }] = await Promise.all([
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "finance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "workspace.write" }),
-    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "sales.manage_own" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "tasks.self.update" }),
-    supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "team.performance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.attendance.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.leave.manage" }),
     supabase.rpc("has_org_permission", { target_org: orgId, permission_key: "hr.payroll.manage" }),
@@ -51,7 +50,6 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const selfOnly = !canWrite && canUpdateOwnTasks;
   const canSeeWorkspaceOverview = Boolean(canWrite);
   const canManagePeople = Boolean(canManageAttendance || canManageLeave || canManagePayroll);
-  const canReadAudit = Boolean(canManageOrganization || canManagePeople);
   const departmentLabel = activeMembership.department?.trim();
   const titleLabel = activeMembership.title?.trim();
   const salesTeamLabels = [departmentLabel, titleLabel].filter(Boolean).join(" ").toLowerCase();
@@ -136,18 +134,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
       <Link className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></Link>
       {memberships.length > 1 ? <form action="/workspace" className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName}</b><small>{activeMembership.role}</small></span><select className="org-picker" aria-label="Switch workspace" name="organization" defaultValue={orgId}>{memberships.map((membership) => <option value={membership.organization_id} key={membership.organization_id}>{organizationName(membership)}</option>)}</select><button className="org-switch-button" aria-label="Open selected workspace">↗</button></form> : <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName}</b><small>{activeMembership.role}</small></span></div>}
       <div className="nav-caption">WORKSPACE</div>
-      <nav aria-label="Main navigation">
-        <a className="nav-link active" href={`/workspace?organization=${orgId}`}><Activity size={17}/><span>Overview</span></a>
-        {(canWrite || canManageOwnSales || isSalesDepartment) && <a className="nav-link" href={`/workspace/sales?organization=${orgId}`}><Activity size={17}/><span>{canWrite ? "Sales & CRM" : "My sales pipeline"}</span></a>}
-        {canWrite && <><a className="nav-link" href={`/workspace/clients?organization=${orgId}`}><Users size={17}/><span>Clients</span></a><a className="nav-link" href={`/workspace/projects?organization=${orgId}`}><FileText size={17}/><span>Projects</span></a></>}
-        {(canWrite || isCreativeDepartment) && <a className="nav-link" href={`/workspace/content?organization=${orgId}`}><CalendarClock size={17}/><span>{canWrite ? "Content" : "My content queue"}</span></a>}
-        {(canWrite || selfOnly) && <a className="nav-link" href={`/workspace/tasks?organization=${orgId}`}><ListTodo size={17}/><span>{selfOnly ? "My tasks" : "Tasks"}</span></a>}
-        <a className="nav-link" href={`/workspace/people?organization=${orgId}`}><Users size={17}/><span>Attendance &amp; Payroll</span></a>
-        {(canWrite || canManageTeam || selfOnly) && <a className="nav-link" href={`/workspace/team?organization=${orgId}`}><Users size={17}/><span>{canManageTeam || canWrite ? "Team & KPIs" : "My KPIs"}</span></a>}
-        {canManageFinance && <a className="nav-link" href={`/workspace/finance?organization=${orgId}`}><WalletCards size={17}/><span>Finance</span></a>}
-        {canReadAudit && <a className="nav-link" href={`/workspace/audit?organization=${orgId}`}><Activity size={17}/><span>Audit history</span></a>}
-        {canWrite && <><a className="nav-link" href={`/workspace/documents?organization=${orgId}`}><BarChart3 size={17}/><span>Documents &amp; Reports</span></a><a className="nav-link" href={`/workspace/integrations?organization=${orgId}`}><Users size={17}/><span>Integrations</span></a><a className="nav-link" href={`/workspace/automations?organization=${orgId}`}><Activity size={17}/><span>Automations</span></a><a className="nav-link" href={`/workspace/ai?organization=${orgId}`}><Bot size={17}/><span>AI Command Center</span></a></>}
-      </nav>
+      <WorkspaceNav organizationId={orgId} active=""/>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{activeMembership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline">↗</button></form></div></div>
     </aside>
     <section className="main-area">

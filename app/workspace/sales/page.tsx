@@ -1,3 +1,4 @@
+import { WorkspaceNav } from "@/app/workspace/WorkspaceNav";
 import { redirect } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +53,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       <a className="brand" href="/workspace"><span className="brand-name">LET’S GO.</span><span className="brand-sub">CENTRAL OS</span></a>
       <div className="org-switch"><span className="org-mark">LG</span><span className="org-copy"><b>{orgName(membership)}</b><small>{membership.role}</small></span></div>
       <div className="nav-caption">WORKSPACE</div>
-      <nav aria-label="Main navigation"><a className="nav-link" href={`/workspace?organization=${membership.organization_id}`}><span>Overview</span></a><a className="nav-link active" href={`/workspace/sales?organization=${membership.organization_id}`}><span>Sales & CRM</span></a><a className="nav-link" href={`/workspace/clients?organization=${membership.organization_id}`}><span>Clients</span></a><a className="nav-link" href={`/workspace/projects?organization=${membership.organization_id}`}><span>Projects</span></a><a className="nav-link" href={`/workspace/tasks?organization=${membership.organization_id}`}><span>Tasks</span></a><a className="nav-link" href={`/workspace/finance?organization=${membership.organization_id}`}><span>Finance</span></a><a className="nav-link" title="Attendance & Payroll" aria-label="Attendance & Payroll" href={`/workspace/people?organization=${membership.organization_id}`}><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Attendance &amp; Payroll</span></a></nav>
+      <WorkspaceNav organizationId={membership.organization_id} active="sales"/>
       <div className="sidebar-bottom"><div className="profile"><div className="avatar avatar-dark">{(user.email ?? "LG").slice(0, 2).toUpperCase()}</div><div><b>{user.email}</b><small>{membership.role}</small></div><form action="/auth/signout" method="post"><button className="signout-inline" aria-label="Sign out">↗</button></form></div></div>
     </aside>
     <section className="main-area">

@@ -150,10 +150,14 @@ async function checkWorkspacePeopleNavigation() {
   }
 
   await collectPages(root);
+  const sharedNav = await readFile(join(root, "WorkspaceNav.tsx"), "utf8");
+  assert.ok(sharedNav.includes('path: "people", label: "Attendance & Payroll"'), "shared navigation should expose People");
+  assert.ok(sharedNav.includes('encodeURIComponent(organizationId)'), "shared navigation should preserve tenant selection");
   let checked = 0;
   for (const file of pageFiles) {
     const source = await readFile(file, "utf8");
     const navStart = source.indexOf('<nav aria-label="Main navigation"');
+    if (source.includes("<WorkspaceNav organizationId=")) { checked += 1; continue; }
     if (navStart < 0) continue;
     const navEnd = source.indexOf("</nav>", navStart);
     assert.notEqual(navEnd, -1, `${relative(root, file)} main navigation should close`);
@@ -205,11 +209,14 @@ async function checkRoleAwareKpiAccess() {
     join(process.cwd(), "app", "workspace", "people", "documents", "page.tsx"),
     join(process.cwd(), "app", "workspace", "people", "payroll", "page.tsx"),
   ].map((file) => readFile(file, "utf8")));
-  assert.ok(workspace.includes('(canWrite || canManageTeam || selfOnly)'), "employee overview should expose its own KPI destination");
+  assert.ok(workspace.includes('<WorkspaceNav organizationId={orgId} active=""'), "overview should use shared role-aware navigation");
   assert.ok(team.includes('if (!canManageKpis) redirect(`/workspace/team/${user.id}?organization='), "team directory should redirect non-managers to their own scorecard");
   assert.ok(member.includes('if (!canManage && memberId !== user.id) redirect(`/workspace/team/${user.id}?organization='), "non-managers should not open another member scorecard");
   assert.ok(people.includes('canManageKpis ? `/workspace/team?organization=${orgId}` : `/workspace/team/${user.id}?organization=${orgId}`'), "people hub should direct managers to team KPIs and employees to their own scorecard");
-  for (const source of roleAwarePeoplePages) assert.ok(source.includes('canManageKpis ? "Team & KPIs" : "My KPIs"'), "attendance, leave, documents, and payroll navigation should use the role-specific KPI label");
+  const sharedNav = await readFile(join(process.cwd(), "app", "workspace", "WorkspaceNav.tsx"), "utf8");
+  assert.ok(sharedNav.includes('team || write ? "Team & KPIs" : "My KPIs"'), "shared navigation should use the role-specific KPI label");
+  assert.ok(sharedNav.includes('visible: write || team || tasks'), "employees with task access should see their own KPI destination");
+  for (const source of roleAwarePeoplePages) assert.ok(source.includes('<WorkspaceNav organizationId='), "People pages should use role-aware navigation");
   console.log("PASS employee KPI navigation stays self-scoped while managers retain the team dashboard");
 }
 

@@ -81,3 +81,8 @@ jobs:
 
       - name: Test attendance preview in Chrome
         run: node scripts/smoke-browser.mjs
+
+      - name: Test signed-in role navigation and forms in Chrome
+        env:
+          BROWSER_AUTH_TEST: "1"
+        run: node scripts/smoke-browser.mjs
