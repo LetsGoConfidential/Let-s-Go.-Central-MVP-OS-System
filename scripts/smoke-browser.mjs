@@ -89,6 +89,15 @@ try {
   await delay(300);
   assert.equal(await evaluate("document.querySelectorAll('[aria-labelledby=team-roster-heading] tbody tr').length"), 2, "Department filter should update the rendered roster");
   await evaluate("{ const select = document.querySelector('.people-roster-filters select'); select.value = ''; select.dispatchEvent(new Event('change', { bubbles: true })); }");
+  for (const [section, heading] of [["attendance", "Team attendance roster"], ["leave", "Leave & time off"], ["payroll", "Latest payroll breakdown"], ["documents", "HR documents"]]) {
+    await evaluate(`document.querySelector('.people-subnav a[href="/preview/attendance-payroll?section=${section}"]').click()`);
+    let selected = false;
+    for (let attempt = 0; attempt < 80; attempt++) {
+      if (await evaluate(`document.querySelector('.people-subnav a[aria-current="page"]')?.getAttribute('href') === '/preview/attendance-payroll?section=${section}' && [...document.querySelectorAll('h2')].some(h => h.textContent === ${JSON.stringify(heading)})`)) { selected = true; break; }
+      await delay(250);
+    }
+    assert.ok(selected, `${section} tab should display its own content`);
+  }
   await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await delay(300);
   assert.ok(await evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "Mobile page should not overflow horizontally");
