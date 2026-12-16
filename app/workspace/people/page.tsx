@@ -9,6 +9,7 @@ import { AttendanceTeamRoster } from "./AttendanceTeamRoster";
 import { dashboardAttendanceStatus } from "@/lib/attendance/dashboard-status.mjs";
 import { formatPayrollAmount, summarizePayroll, type PayrollAmounts } from "@/lib/payroll/run-summary.mjs";
 import { PayrollRunSummary } from "./PayrollRunSummary";
+import { DashboardRefresh } from "./DashboardRefresh";
 
 type OrganizationInfo = { name: string; timezone: string; slug: string; currency: string } | { name: string; timezone: string; slug: string; currency: string }[] | null;
 type Membership = { organization_id: string; role: string; organizations: OrganizationInfo };
@@ -144,6 +145,7 @@ export default async function PeopleHub({ searchParams }: { searchParams: Promis
       <div id="main-content" tabIndex={-1} className="content-wrap people-dashboard">
         <section className="people-welcome"><div><div className="eyebrow">PEOPLE OPERATIONS · {membership.role.toUpperCase()}</div><h1>{canManageAttendance || canManageLeave || canManagePayroll ? "Founder & HR dashboard" : "Your people workspace"}</h1><p>{dateLabel(today, timezone)} <span>·</span> Attendance, shifts, leave, payroll, and employee records in one workspace.</p></div><a className="primary-button" href={`/workspace/attendance?organization=${orgId}`}>Open attendance <ArrowRight size={15}/></a></section>
         <PeopleSubnav organizationId={orgId} active="overview"/>
+        {canManageAttendance && <div className="people-refresh"><DashboardRefresh/></div>}
 
         <section className="people-checkin card" aria-label="Today’s attendance">
           <div className="people-checkin-copy"><span className="people-checkin-icon"><Clock3 size={18}/></span><div><span className="people-overline">YOUR WORKDAY</span><h2>{mine?.checked_out_at ? "Workday complete" : mine?.checked_in_at ? "You’re checked in" : "Ready to start your day?"}</h2><p>{mine?.checked_in_at ? "Live time from your check-in. Your attendance stays in this organization’s timezone." : "Check in when your workday begins. You can check out from here or the Attendance tab."}</p><p className="people-shift-note"><b>Today’s shift</b><span>{shiftSummary}</span></p></div></div>
