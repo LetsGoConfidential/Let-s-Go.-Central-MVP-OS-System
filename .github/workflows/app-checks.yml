@@ -78,3 +78,6 @@ jobs:
 
       - name: Smoke test public and protected routes
         run: node scripts/smoke-routes.mjs
+
+      - name: Test attendance preview in Chrome
+        run: node scripts/smoke-browser.mjs

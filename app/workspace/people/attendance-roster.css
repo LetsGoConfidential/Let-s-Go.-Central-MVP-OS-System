@@ -1,4 +1,5 @@
 .people-team-roster{padding:20px;margin-bottom:15px}
+.people-team-roster .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .people-roster-heading,.people-roster-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .people-roster-heading{justify-content:space-between;margin-bottom:16px}
 .people-roster-heading h2{font:700 17px 'Plus Jakarta Sans',sans-serif;color:#25334a;margin:4px 0}
