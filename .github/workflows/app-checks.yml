@@ -52,6 +52,9 @@ jobs:
       - name: Test Supabase Auth user lookup pagination
         run: pnpm test:auth-user-lookup
 
+      - name: Test authentication redirect safety
+        run: node --test scripts/test-auth-destination.mjs
+
       - name: Test attendance time summaries
         run: pnpm test:attendance-time
 
