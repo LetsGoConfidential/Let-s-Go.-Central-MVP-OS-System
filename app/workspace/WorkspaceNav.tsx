@@ -5,13 +5,16 @@ export async function WorkspaceNav({ organizationId, active }: { organizationId:
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
-  const [{ data: member }, ...permissions] = await Promise.all([
+  const [{ data: member }, { data: rawPermissions }] = await Promise.all([
     supabase.from("org_members").select("role,department,title").eq("organization_id", organizationId).eq("user_id", user.id).eq("status", "active").maybeSingle(),
-    ...["workspace.write", "sales.manage_own", "tasks.self.update", "team.performance.manage", "finance.manage", "organization.manage", "hr.attendance.manage", "hr.leave.manage", "hr.payroll.manage"].map((permission_key) =>
-      supabase.rpc("has_org_permission", { target_org: organizationId, permission_key })),
+    supabase.rpc("my_workspace_navigation_permissions", { target_org: organizationId }),
   ]);
   if (!member) return null;
-  const [write, sales, tasks, team, finance, organization, attendance, leave, payroll] = permissions.map((result) => Boolean(result.data));
+  const permissions = rawPermissions && typeof rawPermissions === "object" && !Array.isArray(rawPermissions) ? rawPermissions : {};
+  const write = permissions["workspace.write"] === true, sales = permissions["sales.manage_own"] === true;
+  const tasks = permissions["tasks.self.update"] === true, team = permissions["team.performance.manage"] === true;
+  const finance = permissions["finance.manage"] === true, organization = permissions["organization.manage"] === true;
+  const attendance = permissions["hr.attendance.manage"] === true, leave = permissions["hr.leave.manage"] === true, payroll = permissions["hr.payroll.manage"] === true;
   const department = `${member.department ?? ""} ${member.title ?? ""}`.toLowerCase();
   const creative = ["production", "editor", "editing", "graphic", "design", "concept", "creative", "strategy"].some((label) => department.includes(label));
   const links = [

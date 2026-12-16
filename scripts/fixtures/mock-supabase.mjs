@@ -11,6 +11,7 @@ const organization = { id: orgId, name: "Let’s Go Digitals", slug: "lets-go-di
 
 // A local-only fixture for UI tests. It does not enforce production authorization.
 export async function startMockSupabase() {
+  const writes = [];
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, "http://127.0.0.1:3177");
     const currentUser = request.headers.authorization === `Bearer ${tokenFor(employee.id)}` ? employee
@@ -34,6 +35,17 @@ export async function startMockSupabase() {
       const { permission_key } = JSON.parse(body || "{}");
       return reply(currentUser?.id === user.id || (currentUser?.id === employee.id && permission_key === "tasks.self.update"));
     }
+    if (url.pathname === "/rest/v1/rpc/my_workspace_navigation_permissions") {
+      const keys = ["workspace.write", "sales.manage_own", "tasks.self.update", "team.performance.manage", "finance.manage", "organization.manage", "hr.attendance.manage", "hr.leave.manage", "hr.payroll.manage"];
+      return reply(Object.fromEntries(keys.map((key) => [key, currentUser?.id === user.id || (currentUser?.id === employee.id && key === "tasks.self.update")])));
+    }
+    if (request.method === "POST" && ["/rest/v1/tasks", "/rest/v1/rpc/create_invoice_document_from_template", "/rest/v1/rpc/create_quotation_document_from_template"].includes(url.pathname)) {
+      if (currentUser?.id !== user.id) return reply({ message: "Forbidden" }, 403);
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      writes.push({ path: url.pathname, body: JSON.parse(body) });
+      return reply([], 201);
+    }
     if (url.pathname.startsWith("/rest/v1/rpc/")) return reply([]);
     if (url.pathname === "/rest/v1/org_members") {
       const member = { organization_id: orgId, user_id: currentUser?.id ?? userId, role: currentUser?.id === employee.id ? "member" : "owner", status: "active", department: currentUser?.id === employee.id ? "Production" : "Management", organizations: organization };
@@ -49,5 +61,5 @@ export async function startMockSupabase() {
     return reply({ message: "Not found" }, 404);
   });
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(3177, "127.0.0.1", resolve); });
-  return () => new Promise((resolve) => server.close(resolve));
+  return { writes, stop: () => new Promise((resolve) => server.close(resolve)) };
 }
