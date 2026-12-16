@@ -23,7 +23,7 @@ export default function AttendancePayrollPreview() {
       <section className="metrics-grid people-metrics" aria-label="Illustrative metrics">
         {[{ label: "Currently checked in", value: "2", Icon: Clock3 }, { label: "On approved leave", value: "1", Icon: FileText }, { label: "Scheduled awaiting check-in", value: "1", Icon: CalendarClock }, { label: "Payroll status", value: "Draft", Icon: WalletCards }].map(({ label, value, Icon }) => <article className="metric card" key={label}><div className="metric-top"><span>{label}</span><span className="metric-icon"><Icon size={16}/></span></div><div className="metric-value">{value}</div><div className="live-metric-detail">Illustrative data</div></article>)}
       </section>
-      <AttendanceTeamRoster rows={rows} timezone="Asia/Kolkata" unavailable={false}/>
+      <AttendanceTeamRoster rows={rows} timezone="Asia/Kolkata" unavailable={false} preview/>
       <PayrollRunSummary status="draft" href="/login" entries={[
         { currency: "INR", base_salary: 420000, monthly_allowance: 30000, bonus_paid: 15000, other_additions: 2000, deductions: 12000, net_pay: 455000 },
       ]}/>
