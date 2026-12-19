@@ -183,6 +183,17 @@ try {
     assert.equal(mock.writes[2]?.body.target_items.length, 2);
     for (const write of mock.writes) assert.equal(write.body.target_org ?? write.body.organization_id, "20000000-0000-4000-8000-000000000001");
     console.log("PASS mock Auth, task creation, invoice and quotation submissions with tenant-scoped payloads");
+    await page("Page.navigate", { url: `${base}/workspace/attendance` });
+    await waitFor("!!document.querySelector('.roster-summary button')", "attendance roster controls");
+    await waitFor("[...document.querySelectorAll('.roster-summary button')].some(b => b.textContent.includes('On approved leave'))", "approved leave status");
+    await delay(1000); // Allow the server-rendered roster to hydrate before clicking.
+    await evaluate("[...document.querySelectorAll('.roster-summary button')].find(b => b.textContent.includes('On approved leave')).click()");
+    await waitFor("document.querySelectorAll('.attendance-roster-table tbody tr').length === 1 && !!document.querySelector('.attendance-roster-table tbody')?.textContent.includes('Test Employee')", "leave status filter");
+    await evaluate("[...document.querySelectorAll('.roster-summary button')].find(b => b.textContent.includes('On approved leave')).click()");
+    await waitFor("document.querySelectorAll('.attendance-roster-table tbody tr').length === 2", "clear status filter");
+    await evaluate("[...document.querySelectorAll('.roster-summary button')].find(b => b.textContent.includes('Refresh roster')).click()");
+    await waitFor("!!document.querySelector('.roster-summary')", "roster refresh");
+    console.log("PASS attendance leave status and roster filtering");
     await page("Network.clearBrowserCookies");
     await page("Page.navigate", { url: `${base}/login?next=%2Fworkspace%2Ftasks` });
     await waitFor("!!document.querySelector('input[name=email]')", "employee login form");

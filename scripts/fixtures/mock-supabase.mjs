@@ -48,10 +48,14 @@ export async function startMockSupabase() {
     }
     if (url.pathname.startsWith("/rest/v1/rpc/")) return reply([]);
     if (url.pathname === "/rest/v1/org_members") {
+      if (url.searchParams.get("select") === "user_id,department") {
+        return reply([{ user_id: user.id, department: "Management" }, { user_id: employee.id, department: "Production" }]);
+      }
       const member = { organization_id: orgId, user_id: currentUser?.id ?? userId, role: currentUser?.id === employee.id ? "member" : "owner", status: "active", department: currentUser?.id === employee.id ? "Production" : "Management", organizations: organization };
       return reply(request.headers.accept?.includes("vnd.pgrst.object") ? member : [member]);
     }
-    if (url.pathname === "/rest/v1/profiles") return reply([{ id: userId, full_name: "Test Founder" }]);
+    if (url.pathname === "/rest/v1/profiles") return reply([{ id: userId, full_name: "Test Founder" }, { id: employee.id, full_name: "Test Employee" }]);
+    if (url.pathname === "/rest/v1/leave_requests") return reply([{ member_id: employee.id, duration: "full_day", half_day_part: null }]);
     if (url.pathname === "/rest/v1/clients") return reply([{ id: "30000000-0000-4000-8000-000000000001", name: "Sample Client", status: "active" }]);
     if (url.pathname === "/rest/v1/finance_document_templates") return reply([
       { id: "40000000-0000-4000-8000-000000000001", document_type: "invoice", name: "Standard invoice", version: 1, is_default: true, configuration: {} },
