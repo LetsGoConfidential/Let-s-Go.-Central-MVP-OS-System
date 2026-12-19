@@ -55,6 +55,9 @@ jobs:
       - name: Test authentication redirect safety
         run: node --test scripts/test-auth-destination.mjs
 
+      - name: Test production readiness configuration
+        run: node --test scripts/test-readiness.mjs
+
       - name: Test attendance time summaries
         run: pnpm test:attendance-time
 

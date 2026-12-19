@@ -15,6 +15,8 @@ const server = spawn(
       ...process.env,
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:9",
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_smoke_test",
+      HEALTHCHECK_SECRET: "smoke-test-health-secret-32-characters",
+      EMPLOYEE_BANK_DETAILS_ENCRYPTION_KEY: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -68,6 +70,25 @@ async function checkLoginEntry() {
   assert.equal(response.status, 307, "/ should send visitors to the standalone login panel");
   assert.equal(new URL(response.headers.get("location"), baseUrl).pathname, "/login");
   console.log("PASS / opens the standalone login panel");
+}
+
+async function checkHealthEndpoints() {
+  const live = await request("/api/health");
+  assert.equal(live.status, 200);
+  assert.deepEqual(await live.json(), { status: "ok" });
+  const privateCheck = await request("/api/health/ready");
+  assert.equal(privateCheck.status, 401);
+  assert.deepEqual(await privateCheck.json(), { status: "unauthorized" });
+  const configured = await fetch(new URL("/api/health/ready", baseUrl), {
+    headers: { authorization: "Bearer smoke-test-health-secret-32-characters" },
+    signal: AbortSignal.timeout(8000),
+  });
+  assert.equal(configured.status, 503);
+  const result = await configured.json();
+  assert.equal(result.status, "not-ready");
+  assert.equal(result.checks.bankEncryption, false);
+  assert.equal(result.checks.database, false);
+  console.log("PASS health liveness and protected readiness failure");
 }
 
 async function checkPreviewAttendanceLink() {
@@ -235,6 +256,7 @@ try {
     assert.equal(response.status, 401, "CRM intake must reject requests without a bearer token");
     console.log("PASS CRM intake rejects unauthenticated requests");
   }
+  await checkHealthEndpoints();
   await checkPreviewAttendanceLink();
   await checkPublicPage("/login", "Welcome back");
   await checkSafeLoginDestination();

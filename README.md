@@ -1,5 +1,7 @@
 # Let’s Go Central
 
+See the [production release checklist](docs/production-readiness.md) for deployment, monitoring, Supabase and verification requirements.
+
 Let’s Go Central is an agency operating system for sales, client management, project delivery, content, team capacity, and finance. Let’s Go Digitals is the first tenant and the product’s proving ground.
 
 ## Stack
