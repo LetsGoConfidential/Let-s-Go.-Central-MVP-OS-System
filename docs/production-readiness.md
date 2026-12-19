@@ -30,6 +30,8 @@ Run application checks, browser tests and database tests on the release commit. 
 
 ## Hosted security review
 
-The hosted migration ledger contained all 86 repository migration names at the latest review. Version timestamps can differ when migrations are applied through the management API. Name parity alone does not establish SQL equivalence.
+The hosted migration ledger contained all 87 repository migration names and versions at the latest review. Management API migrations can receive a different timestamp, so align the local filename with the hosted version after application. Version parity alone does not establish SQL equivalence.
 
 Supabase security advisors reported 80 authenticated security-definer function warnings, five RLS-enabled tables without policies, and disabled [leaked-password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection). The hosted catalog showed zero anonymous-executable public security-definer functions and zero without a fixed search path. These checks do not prove the correctness of every function's authorization logic. Review each callable function's permissions and tenant-isolation tests before release. RLS tables without policies may intentionally be private. Enable leaked-password protection in Auth settings when available for the project.
+
+The server permission helper was aligned with the caller-bound helper's manager restrictions. A synthetic manager fixture was checked against both helpers for eight permission keys in a hosted transaction and rolled back. Hosted pgTAP is unavailable, so the full pgTAP suite still requires the isolated CI database.
