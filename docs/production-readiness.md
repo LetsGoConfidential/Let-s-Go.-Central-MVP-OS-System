@@ -22,6 +22,7 @@ Deploy the Next.js application with Node.js and set the environment variables in
 - `GET /api/health` checks application liveness.
 - `GET /api/health/ready` requires `Authorization: Bearer <HEALTHCHECK_SECRET>`. It returns 200 when required configuration and a read-only Supabase query succeed, 503 when not ready, and 401 without the secret. The response contains check names and booleans only.
 - Configure an external monitor for both endpoints. Store the bearer secret in the monitor's secret store. Readiness does not verify email delivery, role isolation, payroll correctness or external integrations.
+- After deployment, set `DEPLOYMENT_URL` and `HEALTHCHECK_SECRET` in the process environment and run `node scripts/check-deployment.mjs`. The command checks liveness, anonymous denial and authenticated readiness without printing secrets.
 - Schedule the authenticated automation worker and alert on failures. Verify a test notification reaches the intended recipient.
 
 ## Release gate

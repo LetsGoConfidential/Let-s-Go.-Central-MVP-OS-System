@@ -58,6 +58,9 @@ jobs:
       - name: Test production readiness configuration
         run: node --test scripts/test-readiness.mjs
 
+      - name: Test deployment verification
+        run: node --test scripts/test-deployment-check.mjs
+
       - name: Test attendance time summaries
         run: pnpm test:attendance-time
 
