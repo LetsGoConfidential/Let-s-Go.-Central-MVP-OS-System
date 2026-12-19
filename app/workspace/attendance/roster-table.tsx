@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { elapsedSeconds, formatElapsedSeconds } from "@/lib/attendance/time.mjs";
 import { attendanceRosterStatus } from "@/lib/attendance/roster-status.mjs";
 
@@ -23,6 +24,8 @@ function time(value: string | null, timezone: string) {
 }
 
 export function AttendanceRosterTable({ rows, timezone }: { rows: AttendanceRosterRow[]; timezone: string }) {
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   const [now, setNow] = useState(() => Date.now());
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
@@ -35,6 +38,7 @@ export function AttendanceRosterTable({ rows, timezone }: { rows: AttendanceRost
     approvedLeave: row.approvedLeave,
   });
   const statuses = [...new Set(rows.map(statusOf))].sort();
+  const statusCounts = statuses.map((status) => ({ status, count: rows.filter((row) => statusOf(row) === status).length }));
   const filtered = rows.filter((row) =>
     (!search || row.employee.toLowerCase().includes(search.trim().toLowerCase())) &&
     (!department || row.department === department) && (!statusFilter || statusOf(row) === statusFilter)
@@ -47,6 +51,16 @@ export function AttendanceRosterTable({ rows, timezone }: { rows: AttendanceRost
   }, [hasActiveShift]);
 
   return <div>
+    <div className="roster-summary" aria-label="Filter roster by status">
+      {statusCounts.map(({ status, count }) => <button type="button" key={status}
+        aria-pressed={statusFilter === status}
+        onClick={() => setStatusFilter(statusFilter === status ? "" : status)}>
+        <b>{count}</b> {status}
+      </button>)}
+      <button type="button" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+        {refreshing ? "Refreshing…" : "Refresh roster"}
+      </button>
+    </div>
     <div className="roster-filters">
       <label>Search employee<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Employee name"/></label>
       <label>Department<select value={department} onChange={(event) => setDepartment(event.target.value)}><option value="">All departments</option>{departments.map((item) => <option key={item}>{item}</option>)}</select></label>
